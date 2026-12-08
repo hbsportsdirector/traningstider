@@ -1851,11 +1851,17 @@ function renderTodo(p){
     +(g.senare.length?`<details class="td-sec" id="tdSenare" ${todoSenOpen||g.senare.some(x=>x.id===todoSnooze||(todoEdit&&todoEdit.id===x.id))?"open":""}><summary>Senare<span class="n tnum">${g.senare.length} st</span></summary>${g.senare.map(ownRow).join("")}</details>`:"");
   h+=body||(loaded&&todoLoaded?`<p class="empty">Inget väntar på dig just nu.</p>`:"");
   if(done.length)h+=`<details class="td-done"><summary>Klart de senaste två veckorna <span class="status tnum">${done.length} st</span></summary>${done.map(ownRow).join("")}</details>`;
-  h+=`<p class="hint" style="margin-top:14px">Privata uppgifter ser bara du. Uppgifter från årshjulet bockas av här och blir då klara även i årshjulet och i rapporten till styrelsen.</p>`;
+  h+=`<p class="hint" style="margin-top:14px">Privata uppgifter ser bara du. Uppgifter från årshjulet bockas av här och blir då klara även i årshjulet och i rapporten till styrelsen.</p>
+  <div class="td-snz" id="tgBox" style="margin-top:10px"><span class="hint" style="flex:1 1 240px">Lägg in uppgifter från telefonen: skriv till Årshjulet i Telegram, i en chatt som bara du ser.</span><button class="btn small" type="button" id="tgBtn">Koppla Telegram</button></div>`;
   const wasOpen=p.querySelector(".td-done")?.open;
   p.innerHTML=h;
   if(wasOpen||(todoLog&&done.some(x=>x.id===todoLog))){const dd=p.querySelector(".td-done");if(dd)dd.open=true}
   const find=id=>own.find(x=>x.id===id);
+  const tgb=p.querySelector("#tgBtn");
+  if(tgb)tgb.onclick=async()=>{const box=p.querySelector("#tgBox");tgb.disabled=true;tgb.textContent="Hämtar länk…";
+    try{const {data,error}=await window.__sb.rpc("arshjul_telegram_kod");if(error||!data||!data.ok||!data.bot)throw 0;
+      box.innerHTML=`<span class="hint" style="flex:1 1 240px">${data.kopplad?"Telegram är redan kopplat. Länken kopplar om till den chatt du öppnar den i.":"Öppna länken på telefonen och tryck på Starta i Telegram."} Länken gäller i en timme.</span><a class="btn small primary" href="https://t.me/${esc(data.bot)}?start=${esc(data.kod)}" target="_blank" rel="noopener" style="text-decoration:none">Öppna Telegram</a>`}
+    catch(e){tgb.disabled=false;tgb.textContent="Koppla Telegram";toast("Telegram är inte igång än. Försök igen senare.")}};
   const f=p.querySelector("#tdAdd");
   if(f){const tx=f.querySelector("#td-text"),dt=f.querySelector("#td-datum"),tl=f.querySelector("#td-till"),st=f.querySelector("#td-st");
     tx.oninput=()=>{todoDraft.text=tx.value};dt.onchange=()=>{todoDraft.datum=dt.value};tl.onchange=()=>{todoDraft.till=tl.value};
