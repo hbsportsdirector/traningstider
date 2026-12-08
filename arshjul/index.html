@@ -519,11 +519,13 @@ code.k{font-size:13px;background:var(--bg);border:1px solid var(--line);border-r
 </style>
 <div id="login" hidden><div class="box">
   <h1>Täby HBK · Årshjul</h1>
-  <p id="loginTxt">Logga in med din e-postadress. Du får ett mejl med en länk som loggar in dig.</p>
+  <p id="loginTxt">Logga in med ditt Google-konto på tabyhandboll.se. Det går också att få en inloggningslänk via mejl.</p>
+  <button class="btn primary" type="button" id="googleBtn" style="width:100%;margin-bottom:14px">Logga in med Google</button>
+  <p style="margin:0 0 8px;font-size:13px">Eller få en länk via mejl:</p>
   <form id="loginForm" novalidate>
     <label for="loginEmail" class="me-lbl">E-post</label>
     <input id="loginEmail" type="email" autocomplete="email" placeholder="namn@tabyhandboll.se" required>
-    <button class="btn primary" type="submit" id="loginBtn">Skicka inloggningslänk</button>
+    <button class="btn" type="submit" id="loginBtn">Skicka inloggningslänk</button>
     <div class="st" id="loginSt" role="status"></div>
   </form>
 </div></div>
@@ -611,8 +613,11 @@ code.k{font-size:13px;background:var(--bg);border:1px solid var(--line);border-r
       const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});
       if(error)throw error;
       st.textContent="Kolla din mejl. Klicka på länken i mejlet från Supabase så loggas du in här.";}
-    catch(e){st.textContent=/rate|seconds/i.test(e&&e.message||"")?"Vänta en minut och försök igen.":"Det gick inte att skicka länken. Försök igen om en stund.";st.classList.add("err")}
+    catch(e){const m=(e&&e.message)||"";st.textContent=/email rate limit/i.test(m)?"Det har skickats för många inloggningsmejl den senaste timmen. Logga in med Google i stället, eller försök igen om en timme.":/seconds/i.test(m)?"Vänta en minut och försök igen.":"Det gick inte att skicka länken. Försök igen om en stund.";st.classList.add("err")}
     b.disabled=false};
+  $("googleBtn").onclick=async()=>{const st=$("loginSt");st.classList.remove("err");st.textContent="Öppnar Google…";
+    const {error}=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:"select_account"}}});
+    if(error){st.textContent="Det gick inte att öppna Google-inloggningen. Försök igen.";st.classList.add("err")}};
   let booted=false;
   sb.auth.onAuthStateChange((ev,session)=>{if(ev==="SIGNED_OUT"){if(booted)location.replace(location.pathname);return}
     if(!booted&&session&&(ev==="SIGNED_IN"||ev==="INITIAL_SESSION")){booted=true;boot(session)}
