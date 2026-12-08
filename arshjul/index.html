@@ -519,13 +519,15 @@ code.k{font-size:13px;background:var(--bg);border:1px solid var(--line);border-r
 </style>
 <div id="login" hidden><div class="box">
   <h1>Täby HBK · Årshjul</h1>
-  <p id="loginTxt">Logga in med ditt Google-konto på tabyhandboll.se. Det går också att få en inloggningslänk via mejl.</p>
-  <button class="btn primary" type="button" id="googleBtn" style="width:100%;margin-bottom:14px">Logga in med Google</button>
-  <p style="margin:0 0 8px;font-size:13px">Eller få en länk via mejl:</p>
+  <p id="loginTxt">Logga in med din e-postadress och ditt lösenord.</p>
   <form id="loginForm" novalidate>
     <label for="loginEmail" class="me-lbl">E-post</label>
-    <input id="loginEmail" type="email" autocomplete="email" placeholder="namn@tabyhandboll.se" required>
-    <button class="btn" type="submit" id="loginBtn">Skicka inloggningslänk</button>
+    <input id="loginEmail" type="email" autocomplete="username" placeholder="namn@tabyhandboll.se" required>
+    <label for="loginPw" class="me-lbl">Lösenord</label>
+    <input id="loginPw" type="password" autocomplete="current-password">
+    <button class="btn primary" type="submit" id="pwBtn">Logga in</button>
+    <p style="margin:8px 0 0;font-size:13px">Inget lösenord? Logga in med Google eller få en länk via mejl:</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="googleBtn">Logga in med Google</button><button class="btn" type="button" id="loginBtn">Skicka inloggningslänk</button></div>
     <div class="st" id="loginSt" role="status"></div>
   </form>
 </div></div>
@@ -591,8 +593,16 @@ code.k{font-size:13px;background:var(--bg);border:1px solid var(--line);border-r
   function showLogin(msg,isErr){const lg=$("login");lg.hidden=false;if(msg){const s=$("loginSt");s.textContent=msg;s.classList.toggle("err",!!isErr)}}
   function authBox(){const host=document.querySelector(".hdr-right");if(!host||$("authBox"))return;
     const d=document.createElement("div");d.className="authbox";d.id="authBox";
-    d.innerHTML=`<span></span><button class="btn small" type="button">Logga ut</button>`;d.querySelector("span").textContent=me.email;
-    d.querySelector("button").onclick=async()=>{await sb.auth.signOut();try{localStorage.removeItem("meRole")}catch(e){}location.replace(location.pathname)};
+    d.innerHTML=`<span></span><button class="btn small" type="button" id="pwChange">Byt lösenord</button><button class="btn small" type="button" id="logoutBtn">Logga ut</button>`;d.querySelector("span").textContent=me.email;
+    d.querySelector("#pwChange").onclick=()=>{if($("pwForm"))return;const f=document.createElement("form");f.id="pwForm";f.className="authbox";f.noValidate=true;
+      f.innerHTML=`<input type="password" id="pwNew" autocomplete="new-password" placeholder="Nytt lösenord (minst 8 tecken)" style="width:14em"><button class="btn small primary" type="submit">Spara</button><button class="btn small" type="button" id="pwCancel">Avbryt</button><span id="pwSt" role="status"></span>`;
+      d.after(f);f.querySelector("#pwNew").focus();f.querySelector("#pwCancel").onclick=()=>f.remove();
+      f.onsubmit=async ev=>{ev.preventDefault();const v=f.querySelector("#pwNew").value,st=f.querySelector("#pwSt");
+        if(v.length<8){st.textContent="Minst 8 tecken.";return}st.textContent="Sparar…";
+        const {error}=await sb.auth.updateUser({password:v});
+        if(error){st.textContent="Det gick inte att spara: "+error.message;return}
+        f.remove();if(window.toast)toast("Lösenordet är bytt.")}};
+    d.querySelector("#logoutBtn").onclick=async()=>{await sb.auth.signOut();try{localStorage.removeItem("meRole")}catch(e){}location.replace(location.pathname)};
     host.prepend(d)}
   async function boot(session){
     if(!session){showLogin();return}
@@ -604,7 +614,7 @@ code.k{font-size:13px;background:var(--bg);border:1px solid var(--line);border-r
     window.claude={use:async k=>k==="db"?db:k==="user"?user:k==="downloads"?downloads:null};
     authBox();startRealtime();ready();
   }
-  $("loginForm").onsubmit=async ev=>{ev.preventDefault();const email=$("loginEmail").value.trim().toLowerCase(),st=$("loginSt"),b=$("loginBtn");
+  $("loginBtn").onclick=async ev=>{const email=$("loginEmail").value.trim().toLowerCase(),st=$("loginSt"),b=$("loginBtn");
     st.classList.remove("err");
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){st.textContent="Skriv en giltig e-postadress.";st.classList.add("err");return}
     b.disabled=true;st.textContent="Skickar…";
@@ -615,6 +625,14 @@ code.k{font-size:13px;background:var(--bg);border:1px solid var(--line);border-r
       st.textContent="Kolla din mejl. Klicka på länken i mejlet från Supabase så loggas du in här.";}
     catch(e){const m=(e&&e.message)||"";st.textContent=/email rate limit/i.test(m)?"Det har skickats för många inloggningsmejl den senaste timmen. Logga in med Google i stället, eller försök igen om en timme.":/seconds/i.test(m)?"Vänta en minut och försök igen.":"Det gick inte att skicka länken. Försök igen om en stund.";st.classList.add("err")}
     b.disabled=false};
+  $("loginForm").onsubmit=async ev=>{ev.preventDefault();const email=$("loginEmail").value.trim().toLowerCase(),pw=$("loginPw").value,st=$("loginSt"),b=$("pwBtn");
+    st.classList.remove("err");
+    if(!email||!pw){st.textContent="Skriv e-post och lösenord.";st.classList.add("err");return}
+    b.disabled=true;st.textContent="Loggar in…";
+    const {error}=await sb.auth.signInWithPassword({email,password:pw});
+    b.disabled=false;
+    if(error){st.textContent=/invalid/i.test(error.message||"")?"Fel e-post eller lösenord.":"Det gick inte att logga in. Försök igen om en stund.";st.classList.add("err")}
+    else st.textContent=""};
   $("googleBtn").onclick=async()=>{const st=$("loginSt");st.classList.remove("err");st.textContent="Öppnar Google…";
     const {error}=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:"select_account"}}});
     if(error){st.textContent="Det gick inte att öppna Google-inloggningen. Försök igen.";st.classList.add("err")}};
