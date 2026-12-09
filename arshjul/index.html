@@ -1097,7 +1097,7 @@ function renderAr(p){
   let h=`<div class="toolbar"><div style="display:flex;flex-wrap:wrap;gap:6px 16px"><label class="toggle"><input type="checkbox" id="onlyKomm" ${onlyKomm?"checked":""} style="width:auto"> Bara det som ska kommuniceras</label>
   <label class="toggle"><input type="checkbox" id="hideDone" ${hideDone?"checked":""} style="width:auto"> Dölj klara</label></div>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="status tnum">${nDone} av ${v.length} klara</span>
-  ${selMonth!==null?`<button class="btn small" id="allYear" type="button">Visa hela året</button>`:""}</div></div>`;
+  ${selMonth!==null?`<button class="btn small" id="allYear" type="button">Visa hela året</button>`:""}${downloads&&window.jspdf&&loaded&&v.length?`<button class="btn small" id="arPdf" type="button" title="Hela säsongen månad för månad, för de funktioner som är valda">Årsöversikt som PDF</button>`:""}</div></div>`;
   if(meRole==="alla"&&!workMode&&db&&canWrite!==false)h+=`<div class="notice">Du visar alla funktioner och kan bara läsa. Byt till din egen funktion uppe till höger för att ändra och bocka av.</div>`;
   if(!loaded){p.innerHTML=h+`<p class="empty">Hämtar årshjulet…</p>`;return bindAr(p)}
   if(!items.length){p.innerHTML=h+`<p class="empty">Årshjulet är tomt. Gå till fliken <b>Lägg in aktiviteter</b> och lägg till den första, eller klistra in flera på en gång.</p>`;return bindAr(p)}
@@ -1116,6 +1116,9 @@ function renderAr(p){
 function bindAr(p){
   const ok=p.querySelector("#onlyKomm");if(ok)ok.onchange=e=>{onlyKomm=e.target.checked;renderAll()};
   const ay=p.querySelector("#allYear");if(ay)ay.onclick=()=>{selMonth=null;renderAll()};
+  const ap=p.querySelector("#arPdf");if(ap)ap.onclick=async()=>{ap.disabled=true;
+    try{await downloads.save({filename:`Årsöversikt Täby HBK ${seasonStart}-${String(seasonStart+1).slice(2)}.pdf`,data:makeYearPDF(visible())});toast("Årsöversikten är sparad som PDF.")}
+    catch(e){toast("Det gick inte att skapa PDF:en. Försök igen.")}ap.disabled=false};
   p.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{editing=items.find(i=>i.id===b.dataset.edit)||null;openDone=null;setView("ny")});
   const hd=p.querySelector("#hideDone");if(hd)hd.onchange=e=>{hideDone=e.target.checked;renderAll()};
   p.querySelectorAll("[data-opendone]").forEach(b=>b.onclick=()=>{openDone=b.dataset.opendone;renderAll();
@@ -1347,6 +1350,46 @@ function makePDF(r){
   }
   const n=doc.getNumberOfPages();for(let k=1;k<=n;k++){doc.setPage(k);doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.setTextColor(...muted);
     doc.text(clean(`Täby HBK · Styrelserapport ${r.mon} ${r.yr}`),M,290);doc.text(`Sida ${k} av ${n}`,W-M,290,{align:"right"})}
+  return doc.output("arraybuffer");
+}
+// Årsöversikt: hela säsongen månad för månad på papper, med deadline, funktion och notering
+function makeYearPDF(list){
+  const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:"mm",format:"a4"});
+  const W=210,M=16,TW=W-2*M,XD=M+2,XT=M+24,WF=34,WT=TW-24-WF-4;let y=22;
+  const clean=t=>String(t??"").replace(/[\u2018\u2019]/g,"'").replace(/[\u201C\u201D]/g,'"').replace(/\u2013|\u2014/g,"-");
+  const ink=[20,32,43],muted=[90,105,119],blue=[36,71,184],FC={kansli:[31,107,107],klubbchef:[122,79,160],sportchef:[208,96,28]};
+  const need=h=>{if(y+h>281){doc.addPage();y=18}};
+  const today=new Date().toLocaleDateString("sv-SE",{day:"numeric",month:"long",year:"numeric"});
+  doc.setFont("helvetica","bold");doc.setFontSize(20);doc.setTextColor(...ink);doc.text(clean(`Täby HBK - Årsöversikt ${seasonStart}/${String(seasonStart+1).slice(2)}`),M,y);y+=7;
+  doc.setFont("helvetica","normal");doc.setFontSize(10);doc.setTextColor(...muted);
+  doc.text(clean(`Vad föreningen behöver ha koll på, månad för månad. ${list.length} aktiviteter. Utskriven ${today}.`),M,y);y+=6;
+  let lx=M;for(const [k,f] of Object.entries(FUNCS)){doc.setFillColor(...FC[k]);doc.circle(lx+1.5,y-1.2,1.5,"F");doc.setTextColor(...ink);doc.setFontSize(9);doc.text(f.name,lx+4.5,y);lx+=doc.getTextWidth(f.name)+12}
+  doc.setTextColor(...muted);doc.text("Datum i blått = deadline. Utan datum = någon gång under månaden.",lx+2,y);y+=8;
+  for(let m=0;m<12;m++){
+    const its=list.filter(i=>sIdx(i.manad)===m).sort((a,b)=>(a.datum||"9").localeCompare(b.datum||"9")||String(a.titel).localeCompare(String(b.titel),"sv"));
+    if(!its.length)continue;
+    need(22);doc.setFillColor(m===nowIdx?227:242,m===nowIdx?233:244,m===nowIdx?248:246);doc.rect(M,y-5.5,TW,8,"F");
+    doc.setFont("helvetica","bold");doc.setFontSize(12);doc.setTextColor(...ink);doc.text(clean(`${MONTHS[m].toUpperCase()} ${calYear(m)}`),XD,y);
+    doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(...muted);doc.text(`${its.length} st`,W-M-2,y,{align:"right"});y+=8;
+    for(const it of its){
+      doc.setFont("helvetica","bold");doc.setFontSize(10.5);const tl=doc.splitTextToSize(clean(it.titel),WT);
+      const note=[it.notering,it.kalla&&("Källa: "+it.kalla)].filter(Boolean).join(" ");
+      doc.setFont("helvetica","normal");doc.setFontSize(8.5);const nl=note?doc.splitTextToSize(clean(note),TW-24-2):[];
+      need(tl.length*4.8+nl.length*3.8+4);
+      const d=it.datum?new Date(it.datum+"T12:00:00").toLocaleDateString("sv-SE",{day:"numeric",month:"short"}).replace(".",""):"";
+      doc.setFont("helvetica","bold");doc.setFontSize(10.5);doc.setTextColor(...(d?blue:muted));doc.text(d||"-",XD,y);
+      doc.setTextColor(...(it.klar?muted:ink));doc.text(tl,XT,y);
+      const fc=FC[it.funktion]||FC.kansli;doc.setFillColor(...fc);doc.circle(W-M-WF+1.5,y-1.2,1.3,"F");
+      doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.setTextColor(...fc);
+      const fl=doc.splitTextToSize(clean(teamName(it)+(it.klar?" · klar":"")),WF-5);doc.text(fl,W-M-WF+4.5,y);
+      y+=Math.max(tl.length,fl.length*0.8)*4.8;
+      if(nl.length){doc.setTextColor(...muted);doc.text(nl,XT,y-0.6);y+=nl.length*3.8}
+      y+=1.2;doc.setDrawColor(226,230,234);doc.line(XT,y-2.2,W-M,y-2.2);y+=1.6;
+    }
+    y+=3;
+  }
+  const n=doc.getNumberOfPages();for(let k=1;k<=n;k++){doc.setPage(k);doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.setTextColor(...muted);
+    doc.text(clean(`Täby HBK · Årsöversikt ${seasonStart}/${String(seasonStart+1).slice(2)}`),M,290);doc.text(`Sida ${k} av ${n}`,W-M,290,{align:"right"})}
   return doc.output("arraybuffer");
 }
 function renderRapport(p){
