@@ -534,6 +534,7 @@ details.td-sec>summary .n{font:500 13px var(--f-body);color:var(--muted);text-tr
 </div>
 <aside class="drawer" id="drawer" aria-label="Ändra uppgift" hidden></aside>
 <div class="toast" id="toast" role="status" hidden></div>
+<datalist id="rubList"></datalist>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <style>
 #login{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--bg);padding:20px}
@@ -715,7 +716,10 @@ let workMode=false; // Arbetsläge: den som sitter vid datorn får ändra alla f
 const canTouch=i=>workMode||(!!FUNCS[meRole]&&allF(i).includes(meRole)); // får ändra, bocka av, påbörja
 const canDelete=i=>workMode||(!!FUNCS[meRole]&&i.funktion===meRole);   // får ta bort
 let q="";
-function visible(){return items.filter(i=>allF(i).some(k=>shown.has(k))&&(!onlyKomm||(i.komm&&i.komm!=="ingen"))&&(!q||[i.titel,i.ansvarig,i.notering,i.kalla].join(" ").toLowerCase().includes(q)))}
+function visible(){return items.filter(i=>allF(i).some(k=>shown.has(k))&&(!onlyKomm||(i.komm&&i.komm!=="ingen"))&&(!rubF||(i.rubrik||"").trim()===rubF)&&(!q||[i.titel,i.ansvarig,i.notering,i.kalla,i.rubrik].join(" ").toLowerCase().includes(q)))}
+// Rubriker: egna grupper av aktiviteter, t.ex. Föräldrar. Väljs en rubrik följer hjulet, listan och PDF:en med.
+let rubF="";
+const rubriker=()=>[...new Set(items.map(i=>(i.rubrik||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"sv"));
 // Aktiviteten antas ligga mitt i månaden: upp till 2 veckors ledtid startar samma månad.
 function startIdx(i){const d=(Number(i.ledtid)||0)*7-14;return (sIdx(i.manad)-(d>0?Math.ceil(d/30.4):0)+12)%12}
 
@@ -1011,6 +1015,7 @@ function renderDrawer(){
     <div class="f full"><label for="d-budskap">Budskap</label><textarea id="d-budskap" rows="2" ${dis}>${esc(i.budskap)}</textarea></div>
     <div class="f full"><label for="d-notering">Notering</label><textarea id="d-notering" rows="2" ${dis}>${esc(i.notering)}</textarea></div>
     <div class="f full"><label for="d-kalla">Källa / status</label><input id="d-kalla" value="${esc(i.kalla)}" placeholder="t.ex. Beslutad, Förslag" ${dis}></div>
+    <div class="f full"><label for="d-rubrik">Rubrik</label><input id="d-rubrik" list="rubList" maxlength="60" autocomplete="off" value="${esc(i.rubrik)}" placeholder="t.ex. Föräldrar" ${dis}></div>
     ${can?`<details class="f full dr-copy"><summary>Återkommande: kopiera till fler månader</summary><div class="medrow">${MONTHS.map((n,m)=>m===sIdx(i.manad)?"":`<label class="medopt" for="d-cp-${m}"><input type="checkbox" id="d-cp-${m}" data-cp="${m}"> ${n.slice(0,3)}</label>`).join("")}</div><button class="btn small" type="button" id="d-copy">Skapa kopior</button></details>`:""}
   </form>
   <div class="dr-foot">${rev&&can?`<button class="btn ok" type="button" id="d-keep">Behåll</button><button class="btn primary" type="button" id="d-save">Spara och nästa</button><button class="btn" type="button" id="d-skip">Hoppa över</button>`:rev?`<button class="btn" type="button" id="d-skip">Hoppa över</button>`:(can?`<button class="btn primary" type="button" id="d-save">Spara</button>`:"")+`<button class="btn" type="button" id="d-visa">Visa i listan</button>`}<span class="status" id="d-st" role="status"></span>${del?`<button class="btn danger" type="button" id="d-del">Ta bort</button>`:""}</div>`;
@@ -1029,7 +1034,7 @@ function renderDrawer(){
       if(g("copy"))g("copy").disabled=false}}
   const save=async()=>{const titel=g("titel").value.trim();if(!titel){stEl.textContent="Skriv vad aktiviteten heter.";g("titel").focus();return}
     const huvud=g("funktion").value;
-    const d={titel,funktion:huvud,medverkande:Object.keys(FUNCS).filter(k=>k!==huvud&&g("med-"+k).checked),manad:Number(g("manad").value),ansvarig:g("ansvarig").value.trim(),komm:g("komm").value,ledtid:Number(g("ledtid").value)||0,malgrupp:g("malgrupp").value.trim(),kanal:g("kanal").value.trim(),budskap:g("budskap").value.trim(),notering:g("notering").value.trim(),kalla:g("kalla").value.trim()};
+    const d={titel,funktion:huvud,medverkande:Object.keys(FUNCS).filter(k=>k!==huvud&&g("med-"+k).checked),manad:Number(g("manad").value),ansvarig:g("ansvarig").value.trim(),komm:g("komm").value,ledtid:Number(g("ledtid").value)||0,malgrupp:g("malgrupp").value.trim(),kanal:g("kanal").value.trim(),budskap:g("budskap").value.trim(),notering:g("notering").value.trim(),kalla:g("kalla").value.trim(),rubrik:g("rubrik").value.trim()};
     const dv=g("datum").value;d.datum=dv&&Number(dv.slice(5,7))===d.manad?dv:"";d.granskad=true;
     stEl.textContent="Sparar…";
     try{await db.doc("aktiviteter/"+i.id).update(d);if(rev){revSkip.add(i.id);revNext()}else{closeDrawer();toast("Sparat: "+titel)}}catch(err){handleErr(err,stEl)}};
@@ -1085,7 +1090,7 @@ function rowHTML(i){
   const barBg=cs.length>1?`linear-gradient(${cs.map((c,n)=>`${c} ${n*seg}% ${(n+1)*seg}%`).join(",")})`:f.c;
   return `<div class="row ${i.klar?"is-done":""}" data-row="${esc(i.id)}"><span class="bar" style="background:${barBg}"></span>
     <div style="min-width:0"><div class="t">${esc(i.titel)}</div><div class="meta">${meta}${i.notering?"<br>"+esc(i.notering):""}</div>${done}${form}</div>
-    <div class="badges">${(drafts.note[i.id]!=null&&openDone!==i.id)||drafts.form[i.id]?`<span class="badge draft" title="Du har börjat skriva något här som inte är sparat">Utkast</span>`:""}${i.pagar&&!i.klar?`<span class="badge pag">Pågår</span>`:""}${kom?`<span class="badge">${KOMM[i.komm]}</span>`:""}${i.kalla?`<span class="badge src">${esc(i.kalla)}</span>`:""}
+    <div class="badges">${(drafts.note[i.id]!=null&&openDone!==i.id)||drafts.form[i.id]?`<span class="badge draft" title="Du har börjat skriva något här som inte är sparat">Utkast</span>`:""}${i.pagar&&!i.klar?`<span class="badge pag">Pågår</span>`:""}${kom?`<span class="badge">${KOMM[i.komm]}</span>`:""}${i.rubrik?`<span class="badge" style="background:var(--ink);color:var(--surface)">${esc(i.rubrik)}</span>`:""}${i.kalla?`<span class="badge src">${esc(i.kalla)}</span>`:""}
     ${w&&openDone!==i.id?(i.klar
       ?`<button class="btn small" data-opendone="${esc(i.id)}" type="button">Anteckning</button><button class="btn small" data-undo="${esc(i.id)}" type="button">Ångra klar</button>`
       :(i.pagar?"":`<button class="btn small" data-start="${esc(i.id)}" type="button">Påbörja</button>`)+`<button class="btn small ok" data-opendone="${esc(i.id)}" type="button">Klar</button>`):""}
@@ -1095,7 +1100,8 @@ function renderAr(p){
   const v=visible();
   const nDone=v.filter(i=>i.klar).length;
   let h=`<div class="toolbar"><div style="display:flex;flex-wrap:wrap;gap:6px 16px"><label class="toggle"><input type="checkbox" id="onlyKomm" ${onlyKomm?"checked":""} style="width:auto"> Bara det som ska kommuniceras</label>
-  <label class="toggle"><input type="checkbox" id="hideDone" ${hideDone?"checked":""} style="width:auto"> Dölj klara</label></div>
+  <label class="toggle"><input type="checkbox" id="hideDone" ${hideDone?"checked":""} style="width:auto"> Dölj klara</label>
+  ${rubriker().length?`<label class="toggle" for="rubF">Rubrik <select id="rubF" style="width:auto;padding:3px 8px">${["",...rubriker()].map(r=>`<option value="${esc(r)}" ${r===rubF?"selected":""}>${r?esc(r):"Alla"}</option>`).join("")}</select></label>`:""}</div>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="status tnum">${nDone} av ${v.length} klara</span>
   ${selMonth!==null?`<button class="btn small" id="allYear" type="button">Visa hela året</button>`:""}${downloads&&window.jspdf&&loaded&&v.length?`<button class="btn small" id="arPdf" type="button" title="Hela säsongen månad för månad, för de funktioner som är valda">Årsöversikt som PDF</button>`:""}</div></div>`;
   if(meRole==="alla"&&!workMode&&db&&canWrite!==false)h+=`<div class="notice">Du visar alla funktioner och kan bara läsa. Byt till din egen funktion uppe till höger för att ändra och bocka av.</div>`;
@@ -1121,6 +1127,7 @@ function bindAr(p){
     catch(e){toast("Det gick inte att skapa PDF:en. Försök igen.")}ap.disabled=false};
   p.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{editing=items.find(i=>i.id===b.dataset.edit)||null;openDone=null;setView("ny")});
   const hd=p.querySelector("#hideDone");if(hd)hd.onchange=e=>{hideDone=e.target.checked;renderAll()};
+  const rf=p.querySelector("#rubF");if(rf)rf.onchange=e=>{rubF=e.target.value;renderAll()};
   p.querySelectorAll("[data-opendone]").forEach(b=>b.onclick=()=>{openDone=b.dataset.opendone;renderAll();
     const t=document.getElementById("note-"+openDone);if(t)t.focus()});
   p.querySelectorAll("[data-start]").forEach(b=>b.onclick=async()=>{b.disabled=true;
@@ -1195,6 +1202,7 @@ function renderNy(p){
       <p class="hint">Uppgiften syns då hos alla som är med, både i hjulet och i listan. Den som är huvudansvarig ser till att den blir klar.</p></fieldset>
     <div class="f"><label for="f-manad">Månad</label><select id="f-manad">${MONTHS.map((n,i)=>`<option value="${CAL[i]}" ${i===mSel?"selected":""}>${n}</option>`).join("")}</select></div>
     <div class="f"><label for="f-ansvarig">Ansvarig</label><input id="f-ansvarig" value="${esc(e.ansvarig)}" placeholder="Namn eller roll"></div>
+    <div class="f"><label for="f-rubrik">Rubrik (valfri)</label><input id="f-rubrik" list="rubList" maxlength="60" autocomplete="off" value="${esc(e.rubrik??rubF)}" placeholder="t.ex. Föräldrar"></div>
     <div class="f"><label for="f-komm">Behöver kommunikation?</label><select id="f-komm">${opt(KOMM,e.komm||"ingen")}</select></div>
     <div class="f"><label for="f-malgrupp">Målgrupp</label><input id="f-malgrupp" value="${esc(e.malgrupp)}" placeholder="Föräldrar, ledare, partners…"></div>
     <div class="f"><label for="f-kanal">Kanal</label><input id="f-kanal" value="${esc(e.kanal)}" placeholder="Hemsida, nyhetsbrev, sociala medier…"></div>
@@ -1209,14 +1217,17 @@ function renderNy(p){
     </div>
   </form>
   <h2 class="sec">Klistra in flera på en gång</h2>
-  <p class="hint">En aktivitet per rad: <code class="k">månad | aktivitet | funktion | kommunikation</code>. Funktion och kommunikation kan utelämnas. Gemensamma uppgifter skriver du med plus, t.ex. <code class="k">kansli + sportchef</code>; den första blir huvudansvarig. Du kan klistra in direkt från Excel eller ett protokoll om kolumnerna är separerade med | eller tabb.</p>
-  <div class="f full" style="margin-top:8px"><label for="bulk">Rader</label><textarea id="bulk" rows="6" placeholder="mars | Årsmöte | klubbchef | båda
-februari | LOK-stöd hösten | kansli
-juni | Handbollsskola | sportchef + kansli | extern">${esc(drafts.bulk)}</textarea></div>
+  <p class="hint">En aktivitet per rad: <code class="k">månad | aktivitet | funktion | kommunikation</code>. Funktion och kommunikation kan utelämnas. Gemensamma uppgifter skriver du med plus, t.ex. <code class="k">kansli + sportchef</code>; den första blir huvudansvarig. Du kan klistra in direkt från Excel eller ett protokoll om kolumnerna är separerade med | eller tabb. <b>Rubriker:</b> skriv rubriken på en egen rad, t.ex. <code class="k">Föräldrar</code>, så hamnar raderna under den där tills nästa rubrik kommer.</p>
+  <div class="f full" style="margin-top:8px"><label for="bulk">Rader</label><textarea id="bulk" rows="6" placeholder="Föräldrar
+september | Föräldramöte inför säsongen | sportchef
+mars | Enkät till föräldrar | kansli
+
+Ekonomi
+februari | LOK-stöd hösten | kansli">${esc(drafts.bulk)}</textarea></div>
   <div class="actions" style="margin-top:10px"><button class="btn primary" type="button" id="bulkBtn">Lägg till raderna</button><span class="status" id="bst" role="status"></span></div>`;
   const frm=p.querySelector("#frm"),st=p.querySelector("#st");
   const collect=()=>{const v=id=>p.querySelector("#f-"+id).value;const h=v("funktion");
-    return {titel:v("titel"),funktion:h,medverkande:Object.keys(FUNCS).filter(k=>k!==h&&p.querySelector("#f-med-"+k).checked),manad:Number(v("manad")),ansvarig:v("ansvarig"),komm:v("komm"),malgrupp:v("malgrupp"),kanal:v("kanal"),ledtid:v("ledtid"),kalla:v("kalla"),budskap:v("budskap"),notering:v("notering")}};
+    return {titel:v("titel"),funktion:h,medverkande:Object.keys(FUNCS).filter(k=>k!==h&&p.querySelector("#f-med-"+k).checked),manad:Number(v("manad")),ansvarig:v("ansvarig"),komm:v("komm"),malgrupp:v("malgrupp"),kanal:v("kanal"),ledtid:v("ledtid"),kalla:v("kalla"),budskap:v("budskap"),notering:v("notering"),rubrik:v("rubrik")}};
   const onEdit=()=>{drafts.form[fkey]=collect();saveDrafts()};
   frm.addEventListener("input",onEdit);frm.addEventListener("change",onEdit);
   const cd=p.querySelector("#clearDraft");if(cd)cd.onclick=()=>{delete drafts.form[fkey];saveDrafts();renderAll()};
@@ -1226,7 +1237,7 @@ juni | Handbollsskola | sportchef + kansli | extern">${esc(drafts.bulk)}</textar
     if(!g("titel")){st.textContent="Skriv vad aktiviteten heter.";return}
     const huvud=g("funktion");
     const medv=Object.keys(FUNCS).filter(k=>k!==huvud&&p.querySelector("#f-med-"+k).checked);
-    const d={titel:g("titel"),funktion:huvud,medverkande:medv,manad:Number(g("manad")),ansvarig:g("ansvarig"),komm:g("komm"),malgrupp:g("malgrupp"),kanal:g("kanal"),ledtid:Number(g("ledtid"))||0,kalla:g("kalla"),budskap:g("budskap"),notering:g("notering")};
+    const d={titel:g("titel"),funktion:huvud,medverkande:medv,manad:Number(g("manad")),ansvarig:g("ansvarig"),komm:g("komm"),malgrupp:g("malgrupp"),kanal:g("kanal"),ledtid:Number(g("ledtid"))||0,kalla:g("kalla"),budskap:g("budskap"),notering:g("notering"),rubrik:g("rubrik")};
     st.textContent="Sparar…";
     try{
       if(editing){const keep={};for(const k of ["klar","klarDatum","klarAv","klarAnteckning","pagar","pagarDatum","kommStart","datum","granskad"])if(editing[k]!==undefined)keep[k]=editing[k];
@@ -1245,18 +1256,21 @@ juni | Handbollsskola | sportchef + kansli | extern">${esc(drafts.bulk)}</textar
     try{await db.doc("aktiviteter/"+editing.id).delete();delete drafts.form[fkey];saveDrafts();editing=null;setView("ar")}catch(err){handleErr(err,st)}}}
   p.querySelector("#bulkBtn").onclick=async()=>{
     const bst=p.querySelector("#bst");const lines=p.querySelector("#bulk").value.split("\n").map(l=>l.trim()).filter(Boolean);
-    const rows=[],bad=[];
+    const rows=[],bad=[];let rub="";const rubs=new Set();
     for(const l of lines){
-      const parts=l.split(/\s*[|\t;]\s*/);const m=parseMonth(parts[0]);
+      const parts=l.split(/\s*[|\t;]\s*/);
+      if(parts.length===1){rub=l.replace(/^#+\s*/,"").replace(/:$/,"").trim().slice(0,60);continue}
+      const m=parseMonth(parts[0]);
       if(!m||!parts[1]){bad.push(l);continue}
+      const rk=(parts[4]||rub||"").trim();if(rk)rubs.add(rk);
       const fs=[...new Set((parts[2]||"").split(/\s*[+,&]\s*|\s+och\s+/).filter(Boolean).map(parseFunc))];
-      rows.push({titel:parts[1],manad:m,funktion:fs[0]||"kansli",medverkande:fs.slice(1),komm:parseKomm(parts[3]),ansvarig:"",malgrupp:"",kanal:"",ledtid:3,kalla:"Inklistrad",budskap:"",notering:""});
+      rows.push({titel:parts[1],manad:m,funktion:fs[0]||"kansli",medverkande:fs.slice(1),komm:parseKomm(parts[3]),ansvarig:"",malgrupp:"",kanal:"",ledtid:3,kalla:"",budskap:"",notering:"",rubrik:rk,granskad:true});
     }
     if(!rows.length){bst.textContent=bad.length?"Kunde inte läsa raderna. Börja varje rad med en månad, t.ex. mars | Årsmöte.":"Inga rader att lägga till.";return}
     bst.textContent=`Lägger till ${rows.length}…`;
     try{for(const r of rows)await db.collection("aktiviteter").add({...r,skapad:new Date().toISOString()});
       p.querySelector("#bulk").value=bad.join("\n");drafts.bulk=bad.join("\n");saveDrafts();
-      bst.textContent=`${rows.length} tillagda.`+(bad.length?` ${bad.length} rader kunde inte läsas och ligger kvar i rutan.`:"");
+      bst.textContent=`${rows.length} tillagda${rubs.size?" under "+[...rubs].join(", "):""}.`+(bad.length?` ${bad.length} rader kunde inte läsas och ligger kvar i rutan.`:"");
     }catch(err){handleErr(err,bst)}
   };
 }
@@ -1373,7 +1387,7 @@ function makeYearPDF(list){
     doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(...muted);doc.text(`${its.length} st`,W-M-2,y,{align:"right"});y+=8;
     for(const it of its){
       doc.setFont("helvetica","bold");doc.setFontSize(10.5);const tl=doc.splitTextToSize(clean(it.titel),WT);
-      const note=[it.notering,it.kalla&&("Källa: "+it.kalla)].filter(Boolean).join(" ");
+      const note=[it.rubrik&&("["+it.rubrik+"]"),it.notering,it.kalla&&("Källa: "+it.kalla)].filter(Boolean).join(" ");
       doc.setFont("helvetica","normal");doc.setFontSize(8.5);const nl=note?doc.splitTextToSize(clean(note),TW-24-2):[];
       need(tl.length*4.8+nl.length*3.8+4);
       const d=it.datum?new Date(it.datum+"T12:00:00").toLocaleDateString("sv-SE",{day:"numeric",month:"short"}).replace(".",""):"";
@@ -2026,6 +2040,8 @@ function renderAll(){
   document.getElementById("qa").hidden=!(db&&uid&&canWrite!==false);document.body.classList.toggle("has-qa",!!(db&&uid&&canWrite!==false));
   const draftEl=openDone&&document.getElementById("note-"+openDone);
   const draft=draftEl?{id:openDone,v:draftEl.value,f:document.activeElement===draftEl}:null;
+  if(rubF&&!rubriker().includes(rubF))rubF="";
+  document.getElementById("rubList").innerHTML=rubriker().map(r=>`<option value="${esc(r)}"></option>`).join("");
   renderLegend();renderWheel();
   const p=document.getElementById("pane");
   if(view==="ar")renderAr(p);else if(view==="komm")renderKomm(p);else if(view==="rapport")renderRapport(p);else if(view==="logg")renderLogg(p);else if(view==="lokaler")renderLokaler(p);else if(view==="avboka")renderAvboka(p);else if(view==="matcher")renderMatcher(p);else if(view==="todo")renderTodo(p);else if(view==="tider")renderTider(p);else renderNy(p);
