@@ -382,6 +382,7 @@ details.td-sec>summary .n{font:500 13px var(--f-body);color:var(--muted);text-tr
 .led-namn:hover,.led-row.open .led-namn{color:var(--komm)}
 .led-utb{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
 .led-fn{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.led-q{width:auto;padding:4px 6px;font-size:13px;font-weight:600}
 .led-fn.edit{gap:6px}.led-fn.edit form{display:flex;gap:6px;flex-wrap:wrap}.led-fn.edit input{width:auto;flex:1 1 150px;max-width:260px;padding:5px 9px;font-size:14px}
 button.td-tag{border:0;cursor:pointer;font-size:12px;padding:5px 9px}button.td-tag:hover{background:var(--annan-t);color:var(--danger)}
 .led-det{background:var(--bg);border-radius:8px;padding:10px 12px;margin:0 0 8px}
@@ -1823,11 +1824,12 @@ function renderTider(p){
 // Grunduppgifterna (namn, kontakt, grupper, utbildning) skrivs över vid varje import. Det som läggs till här ligger i fältet egen och rörs aldrig av importen.
 let led=[], ledLoaded=false, ledQ="", ledF="alla", ledOpen=null, ledImp=null, ledRoll="", ledMsg="";
 const ledKan=()=>ledRoll==="sportchef"||ledRoll==="klubbchef";
-const LED_ROLLER=["Huvudtränare","Tränare","Assisterande","Målvakt/fys","Lagledare/Admin","Ledare","Övrigt"];
+const LED_ROLLER=["Huvudtränare","Tränare","Assisterande","Målvakt/fys","Ledare","Övrigt"], LED_TR=["Huvudtränare","Tränare","Assisterande","Målvakt/fys"];
+const ledFnNamn=x=>x==="Lagledare/Admin"?"Ledare":x;
 function ledRollNorm(r){const s=String(r||"").toLowerCase();
   if(!s)return "Ledare";if(/huvud/.test(s))return "Huvudtränare";if(/\bass|hjälp|hjäp/.test(s))return "Assisterande";
   if(/målvakt|fys|mental|gym/.test(s))return "Målvakt/fys";if(/tränare|coach/.test(s))return "Tränare";
-  if(/lagledare|admin|koordinator|ansvarig/.test(s))return "Lagledare/Admin";if(/ledare/.test(s))return "Ledare";return "Övrigt"}
+  if(/ledare|admin|koordinator|ansvarig/.test(s))return "Ledare";return "Övrigt"}
 function ledSplit(s){const out=[];let d=0,cur="";
   for(const ch of String(s||"")){if(ch==="(")d++;if(ch===")")d--;if(ch===","&&d===0){out.push(cur);cur=""}else cur+=ch}out.push(cur);
   return out.map(x=>x.trim()).filter(Boolean).map(p=>{const m=/^(.*?)\s*\(([^()]*)\)$/.exec(p);
@@ -1846,8 +1848,8 @@ async function ledLoad(){try{const {data,error}=await window.__sb.from("arshjul_
   ledLoaded=true;if(view==="ledare"&&!isTyping())renderAll()}
 // En persons grupper och funktioner: svenskalags uppgifter, justerade med det ni ändrat här (egen.roller, egen.extra, egen.dolda)
 function ledMedl(p){const e=p.egen||{};if(e.dold)return [];const ut=[];
-  for(const x of (Array.isArray(p.grupper)?p.grupper:[]))if(!(e.dolda||[]).includes(x.grupp))ut.push({grupp:x.grupp,roller:(e.roller&&e.roller[x.grupp])||[x.roll],rollRaw:x.rollRaw});
-  for(const x of (e.extra||[]))if(!ut.some(y=>y.grupp===x.grupp))ut.push({grupp:x.grupp,roller:x.roller||["Ledare"],rollRaw:"",extra:true});
+  for(const x of (Array.isArray(p.grupper)?p.grupper:[]))if(!(e.dolda||[]).includes(x.grupp))ut.push({grupp:x.grupp,roller:[...new Set(((e.roller&&e.roller[x.grupp])||[x.rollRaw!==undefined?ledRollNorm(x.rollRaw):x.roll]).map(ledFnNamn))],rollRaw:x.rollRaw});
+  for(const x of (e.extra||[]))if(!ut.some(y=>y.grupp===x.grupp))ut.push({grupp:x.grupp,roller:[...new Set((x.roller||["Ledare"]).map(ledFnNamn))],rollRaw:"",extra:true});
   return ut}
 const ledRi=r=>r.roller.length?Math.min(...r.roller.map(x=>{const i=LED_ROLLER.indexOf(x);return i<0?5:i})):6;
 function ledGrupper(){const g={};
@@ -1856,7 +1858,7 @@ function ledGrupper(){const g={};
     .sort((a,b)=>(b.lag-a.lag)||ledOrd(a.namn)-ledOrd(b.namn)||a.namn.localeCompare(b.namn,"sv"))}
 function ledRad(r,g,kan){const p=r.p,key=p.id+"|"+g,open=ledOpen===key,utb=ledUtb(p),e=p.egen||{};
   const tags=utb.length?utb.map(u=>`<span class="td-tag" style="background:var(--ok-t);color:var(--ok)">${esc(u)}</span>`).join(" "):`<span class="td-tag" style="background:var(--sport-t);color:var(--sport)" title="Ingen utbildningsnivå registrerad hos förbundet">Ingen utbildning</span>`;
-  let h=`<div class="led-row${open?" open":""}${p.saknas?" borta":""}"><button type="button" class="led-namn" data-led="${esc(key)}" aria-expanded="${open}">${esc(ledNamn(p))}</button><span class="led-fn">${r.roller.length?r.roller.map(x=>`<span class="td-tag">${esc(x)}</span>`).join(""):`<span class="td-tag" style="background:var(--sport-t);color:var(--sport)">Ingen funktion</span>`}</span><span class="led-utb">${tags}${e.reg?` <span class="td-tag" title="Utdrag ur belastningsregistret visat ${esc(e.reg)}">Utdrag</span>`:""}${e.manuell?` <span class="td-tag" title="Tillagd här, finns inte i svenskalags export">Tillagd här</span>`:""}${p.saknas?` <span class="td-tag" style="background:var(--annan-t);color:var(--danger)">Finns inte längre i svenskalag</span>`:""}</span></div>`;
+  let h=`<div class="led-row${open?" open":""}${p.saknas?" borta":""}"><button type="button" class="led-namn" data-led="${esc(key)}" aria-expanded="${open}">${esc(ledNamn(p))}</button><span class="led-fn">${kan&&r.roller.length<=1?`<select class="led-q" data-lq="${esc(key)}" aria-label="Funktion för ${esc(ledNamn(p))} i ${esc(g)}">${[...new Set([...(r.roller.length?[]:[""]),...LED_ROLLER,...r.roller])].map(x=>`<option value="${esc(x)}" ${x===(r.roller[0]||"")?"selected":""}>${x?esc(x):"Ingen funktion"}</option>`).join("")}</select>`:r.roller.length?r.roller.map(x=>`<span class="td-tag">${esc(x)}</span>`).join(""):`<span class="td-tag" style="background:var(--sport-t);color:var(--sport)">Ingen funktion</span>`}</span><span class="led-utb">${tags}${e.reg?` <span class="td-tag" title="Utdrag ur belastningsregistret visat ${esc(e.reg)}">Utdrag</span>`:""}${e.manuell?` <span class="td-tag" title="Tillagd här, finns inte i svenskalags export">Tillagd här</span>`:""}${p.saknas?` <span class="td-tag" style="background:var(--annan-t);color:var(--danger)">Finns inte längre i svenskalag</span>`:""}</span></div>`;
   if(!open)return h;
   const tel=String(p.mobil||"").replace(/[^\d+]/g,""),andra=ledMedl(p).filter(x=>x.grupp!==g).map(x=>`${x.grupp} (${x.roller.join(", ")||"ingen funktion"})`).join(", ");
   h+=`<div class="led-det"><div class="led-kontakt">${p.mobil?`<a class="btn small" href="tel:${esc(tel)}">Ring ${esc(p.mobil)}</a><a class="btn small" href="sms:${esc(tel)}">Sms</a>`:`<span class="hint">Mobilnummer saknas</span>`}${p.epost?`<a class="btn small" href="mailto:${esc(p.epost)}">${esc(p.epost)}</a>`:""}</div>
@@ -1879,11 +1881,12 @@ function renderLedare(p){
       <p class="hint" style="margin:0 0 8px">Bara namn, mejl, mobil, grupp, roll och utbildning läses in. Övriga kolumner i filen sparas inte. Det ni själva har lagt till (övrig utbildning, registerutdrag, anteckningar) rörs inte.</p>
       <div class="actions"><button class="btn primary" type="button" id="ledImpOk">Läs in</button><button class="btn" type="button" id="ledImpNej">Avbryt</button><span class="status" id="ledImpSt" role="status"></span></div></div>`}
   const grupper=ledGrupper(),ql=ledQ.toLowerCase();
-  const traff=(r,g)=>(!ql||ledNamn(r.p).toLowerCase().includes(ql)||g.toLowerCase().includes(ql)||String(r.p.shf||"").toLowerCase().includes(ql))&&(ledF==="alla"||(ledF==="utanutb"?!ledUtb(r.p).length:ledF==="utanreg"?!(r.p.egen||{}).reg:r.roller.includes(ledF)));
-  const iLag=new Set(),utanUtb=new Set();for(const g of grupper)if(g.lag)for(const r of g.rader){iLag.add(r.p.id);if(!ledUtb(r.p).length)utanUtb.add(r.p.id)}
-  h+=`<div class="kpis"><div class="kpi"><b>${iLag.size}</b><span>ledare i lagen</span></div><div class="kpi"><b>${grupper.filter(g=>g.lag).length}</b><span>grupper</span></div><div class="kpi ${utanUtb.size?"pag":"ok"}"><b>${utanUtb.size}</b><span>utan registrerad utbildning</span></div><div class="kpi"><b>${led.filter(x=>!(x.egen||{}).dold).length}</b><span>personer totalt</span></div></div>
+  const traff=(r,g)=>(!ql||ledNamn(r.p).toLowerCase().includes(ql)||g.toLowerCase().includes(ql)||String(r.p.shf||"").toLowerCase().includes(ql))&&(ledF==="alla"||(ledF==="utanutb"?!ledUtb(r.p).length:ledF==="utanreg"?!(r.p.egen||{}).reg:ledF==="tralla"?r.roller.some(x=>LED_TR.includes(x)):ledF==="trutan"?(r.roller.some(x=>LED_TR.includes(x))&&!ledUtb(r.p).length):r.roller.includes(ledF)));
+  const iLag=new Set(),utanUtb=new Set();const nTr=new Set(),nLe=new Set();for(const g of grupper)if(g.lag)for(const r of g.rader){iLag.add(r.p.id);const tr=r.roller.some(x=>LED_TR.includes(x));if(tr)nTr.add(r.p.id);if(tr&&!ledUtb(r.p).length)utanUtb.add(r.p.id)}
+  for(const id of iLag)if(!nTr.has(id))nLe.add(id);
+  h+=`<div class="kpis"><div class="kpi"><b>${nTr.size}</b><span>tränare i lagen</span></div><div class="kpi"><b>${nLe.size}</b><span>ledare i lagen</span></div><div class="kpi"><b>${grupper.filter(g=>g.lag).length}</b><span>grupper</span></div><div class="kpi ${utanUtb.size?"pag":"ok"}"><b>${utanUtb.size}</b><span>tränare utan utbildning</span></div></div>
   <div class="toolbar" style="align-items:end"><div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end"><div class="f"><label for="ledQ">Sök namn, grupp eller utbildning</label><input id="ledQ" type="search" value="${esc(ledQ)}" autocomplete="off" style="min-width:220px"></div>
-    <div class="f"><label for="ledF">Visa</label><select id="ledF" style="width:auto">${[["alla","Alla"],["utanutb","Utan registrerad utbildning"],["utanreg","Utan visat registerutdrag"],...LED_ROLLER.map(r=>[r,r])].map(([k,n])=>`<option value="${esc(k)}" ${k===ledF?"selected":""}>${esc(n)}</option>`).join("")}</select></div></div>
+    <div class="f"><label for="ledF">Visa</label><select id="ledF" style="width:auto">${[["alla","Alla"],["tralla","Alla tränare"],["Ledare","Ledare"],["trutan","Tränare utan utbildning"],["utanutb","Alla utan registrerad utbildning"],["utanreg","Utan visat registerutdrag"],...LED_ROLLER.filter(r=>r!=="Ledare").map(r=>[r,r])].map(([k,n])=>`<option value="${esc(k)}" ${k===ledF?"selected":""}>${esc(n)}</option>`).join("")}</select></div></div>
     ${kan?`<div class="actions"><button class="btn" type="button" id="ledNyBtn">Lägg till person</button><button class="btn" type="button" id="ledImpBtn">Läs in export från svenskalag</button><input type="file" id="ledFil" accept=".xlsx,.xls,.csv" hidden></div>`:""}</div>
   <p class="status" id="ledSt" role="status">${esc(ledMsg)}</p>`;
   if(kan&&ledNy)h+=`<form class="led-egen" id="ledNyForm" style="background:var(--bg);border-radius:8px;padding:12px;margin-bottom:12px" novalidate><div class="f"><label for="ln-fn">Förnamn</label><input id="ln-fn" maxlength="60" required></div><div class="f"><label for="ln-en">Efternamn</label><input id="ln-en" maxlength="60"></div><div class="f"><label for="ln-mob">Mobil</label><input id="ln-mob" maxlength="30" inputmode="tel"></div><div class="f"><label for="ln-ep">E-post</label><input id="ln-ep" type="email" maxlength="120"></div><div class="f"><label for="ln-gr">Grupp</label><input id="ln-gr" list="ledGrList" maxlength="60" placeholder="t.ex. F12 (2014)"></div><div class="f"><label for="ln-fu">Funktion</label><input id="ln-fu" list="ledFnList" maxlength="40" placeholder="t.ex. Tränare"></div>
@@ -1920,6 +1923,7 @@ function renderLedare(p){
   const setFn=(id,g,arr)=>{const x=led.find(y=>y.id===id);if(!x)return;const e=x.egen||{};
     ledEgen(id,(e.extra||[]).some(y=>y.grupp===g)?{...e,extra:e.extra.map(y=>y.grupp===g?{...y,roller:arr}:y)}:{...e,roller:{...(e.roller||{}),[g]:arr}},"",true)};
   const nuFn=(id,g)=>{const x=led.find(y=>y.id===id),m=x&&ledMedl(x).find(y=>y.grupp===g);return m?m.roller:[]};
+  p.querySelectorAll("[data-lq]").forEach(q=>q.onchange=()=>{const [id,g]=q.dataset.lq.split("|");setFn(id,g,q.value?[q.value]:[])});
   p.querySelectorAll("[data-lfdel]").forEach(b=>b.onclick=()=>{const [id,g,fn]=b.dataset.lfdel.split("|");setFn(id,g,nuFn(id,g).filter(y=>y!==fn))});
   p.querySelectorAll("[data-lfadd]").forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const [id,g]=f.dataset.lfadd.split("|"),v=f.querySelector("input").value.trim();if(!v)return;
     const fn=LED_ROLLER.find(y=>y.toLowerCase()===v.toLowerCase())||v;if(!nuFn(id,g).includes(fn))setFn(id,g,[...nuFn(id,g),fn])});
@@ -2008,7 +2012,7 @@ function renderPlan(p){
       return `<div class="pl-row st-${r.status}${r.namn?"":" vak"}">${kan?`<button type="button" class="pl-st" data-pst="${esc(r.id)}" title="Klicka för att byta status">${PLAN_ST[r.status]}</button>`:`<span class="pl-st">${PLAN_ST[r.status]}</span>`}
         <div style="min-width:0">${r.namn?`<b>${esc(r.namn)}</b>${per?"":` <span class="td-tag" title="Finns inte i ledarlistan från svenskalag">Ny</span>`}${utb.length?` <span class="hint">${esc(utb.join(", "))}</span>`:""}`:(kan?`<form class="pl-fyll" data-pfyll="${esc(r.id)}"><input list="ledNamnList" placeholder="Vakant plats – vem?" maxlength="80" aria-label="Namn till vakant plats i ${esc(gr)}"><button class="btn small" type="submit">OK</button></form>`:`<b class="pl-vak">Vakant plats</b>`)}
           ${planAnt===r.id&&kan?`<form class="pl-fyll" data-pant="${esc(r.id)}"><input value="${esc(r.ant)}" maxlength="300" placeholder="Anteckning, t.ex. återkommer efter påsk" aria-label="Anteckning"><button class="btn small primary" type="submit">Spara</button></form>`:(r.ant?`<div class="hint">${esc(r.ant)}</div>`:"")}</div>
-        ${kan?`<select data-proll="${esc(r.id)}" aria-label="Roll">${LED_ROLLER.map(x=>`<option ${x===r.roll?"selected":""}>${x}</option>`).join("")}</select>
+        ${kan?`<select data-proll="${esc(r.id)}" aria-label="Roll">${[...new Set([...LED_ROLLER,r.roll])].map(x=>`<option ${x===r.roll?"selected":""}>${x}</option>`).join("")}</select>
         <select data-pflytt="${esc(r.id)}" aria-label="Flytta till annan grupp"><option value="">Flytta till…</option>${allaGr}</select>
         <button class="btn small" type="button" data-pantb="${esc(r.id)}">${r.ant?"Ändra anteckning":"Anteckning"}</button><button class="btn small" type="button" data-pdel="${esc(r.id)}" aria-label="Ta bort ${esc(r.namn||"vakant plats")} från ${esc(gr)}">Ta bort</button>`:`<span class="td-tag">${esc(r.roll)}</span>`}</div>`}).join("");
     if(kan)h+=`<form class="pl-add" data-padd="${esc(gr)}"><input list="ledNamnList" placeholder="Lägg till ledare eller ett nytt namn" maxlength="80" aria-label="Lägg till ledare i ${esc(gr)}"><button class="btn small" type="submit">Lägg till</button><button class="btn small" type="button" data-pvak="${esc(gr)}">Vakant plats</button></form>`;
