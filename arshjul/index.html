@@ -1983,8 +1983,15 @@ const planS=()=>String(seasonStart+1), planTxt=()=>`${seasonStart+1}/${String(se
 const PLAN_ST={ej:"Inte tillfrågad",fragad:"Tillfrågad",klar:"Klar",slutar:"Slutar"}, PLAN_ORD=["ej","fragad","klar","slutar"];
 const planId=()=>{const a="abcdefghijklmnopqrstuvwxyz0123456789";let s="";for(const x of crypto.getRandomValues(new Uint8Array(16)))s+=a[x%36];return s};
 const planT=()=>window.__sb.from("arshjul_ledarplan");
-// Lag med födelseår i namnet blir ett år äldre: P13 (2013) blir P14 (2013)
-const planBump=g=>/\(\d{4}/.test(g)?g.replace(/^(FP|F|P)(\d+)(?:\/(\d+))?/,(_,a,b,c)=>a+(+b+1)+(c?"/"+(+c+1):"")):g;
+// Nästa säsongs gruppnamn. Årskullslag upp till 14 år följer kullen: P13 (2013) blir P14 (2013).
+// Åldersklasserna 16 och 19 finns kvar och får nya årskullar: F16 (2010-2011) blir F16 (2011-2012).
+// En kull som fyller 15 går in i 16-klassen: F14 (2012) hamnar i F16 (2011-2012).
+function planBump(g){const m=/^(FP|F|P)(\d+)(?:\/(\d+))?\s*\((\d{4})(?:\s*-\s*(\d{4}))?\)(.*)$/.exec(g);if(!m)return g;
+  const pre=m[1],n=+m[2],y1=+m[4],y2=m[5]?+m[5]:0,N=seasonStart+1;
+  if(n>=15)return `${pre}${n} (${y1+1}${y2?"-"+(y2+1):""})${m[6]}`;
+  const ald=N-y1;
+  if(ald<=14)return `${pre}${n+1}${m[3]?"/"+(+m[3]+1):""} (${y1}${y2?"-"+y2:""})${m[6]}`;
+  return ald<=16?`${pre}16 (${N-16}-${N-15})`:`${pre}19 (${N-19}-${N-17})`}
 async function planLoad(){try{const {data,error}=await planT().select("*").eq("sasong",planS());if(error)throw error;plan=data||[]}catch(e){}
   planLoaded=true;if(view==="ledare"&&ledVy==="plan"&&!isTyping())renderAll()}
 async function planSet(id,patch){const x=plan.find(y=>y.id===id);if(!x)return;const old={...x};Object.assign(x,patch);renderAll();
@@ -1995,7 +2002,7 @@ function renderPlan(p){
   let h=`<div class="td-top"><div class="vy" role="group" aria-label="Visa"><button type="button" data-lvy="nu" aria-pressed="false">Ledare nu</button><button type="button" data-lvy="plan" aria-pressed="true">Planera ${planTxt()}</button></div><span class="hint">Ett utkast för nästa säsong. Årets ledarlista påverkas inte.</span></div>`;
   if(!planLoaded){p.innerHTML=h+`<p class="empty">Hämtar planeringen…</p>`;bindPlan(p,kan);return}
   if(!plan.length){
-    h+=`<p class="empty">Planeringen för ${planTxt()} är inte påbörjad.</p>`+(kan?(led.length?`<div class="notice" style="display:block"><p style="margin:0 0 8px">Börja med en kopia av årets lag och ledare. Lag med födelseår i namnet flyttas upp ett år, så att P13 (2013) blir P14 (2013). Alla börjar som <b>Inte tillfrågad</b>, och sedan ändrar ni allt fritt.</p><button class="btn primary" type="button" id="planStart">Börja planera ${planTxt()}</button> <span class="status" id="planSt" role="status"></span></div>`:`<div class="notice">Läs in ledarna under Ledare nu först.</div>`):`<p class="hint">Sportchef eller klubbchef startar planeringen.</p>`);
+    h+=`<p class="empty">Planeringen för ${planTxt()} är inte påbörjad.</p>`+(kan?(led.length?`<div class="notice" style="display:block"><p style="margin:0 0 8px">Börja med en kopia av årets lag och ledare. Årskullslagen flyttas upp ett år, så att P13 (2013) blir P14 (2013). Klasserna 16 och 19 finns kvar med nya årskullar, och den kull som fyller 15 läggs in i 16-klassen. Alla börjar som <b>Inte tillfrågad</b>, och sedan ändrar ni allt fritt.</p><button class="btn primary" type="button" id="planStart">Börja planera ${planTxt()}</button> <span class="status" id="planSt" role="status"></span></div>`:`<div class="notice">Läs in ledarna under Ledare nu först.</div>`):`<p class="hint">Sportchef eller klubbchef startar planeringen.</p>`);
     p.innerHTML=h;bindPlan(p,kan);return}
   const g={};for(const r of plan)(g[r.grupp]=g[r.grupp]||[]).push(r);
   const grupper=Object.keys(g).sort((a,b)=>ledOrd(a)-ledOrd(b)||a.localeCompare(b,"sv"));
@@ -2026,7 +2033,8 @@ function bindPlan(p,kan){
   p.querySelectorAll("[data-lvy]").forEach(b=>b.onclick=()=>{ledVy=b.dataset.lvy;renderAll()});
   const st=p.querySelector("#planStart");
   if(st)st.onclick=async()=>{const s=p.querySelector("#planSt");st.disabled=true;s.textContent="Kopierar årets uppsättning…";
-    const rows=[];for(const g of ledGrupper().filter(x=>x.lag))for(const r of g.rader)if(!r.p.saknas)rows.push({id:planId(),sasong:planS(),grupp:planBump(g.namn),person_id:r.p.id,namn:ledNamn(r.p),roll:r.roll,status:"ej",ant:""});
+    const rows=[];for(const g of ledGrupper().filter(x=>x.lag))for(const r of g.rader)if(!r.p.saknas){const ny=planBump(g.namn),flytt=/^(FP|F|P)(\d+)/.exec(g.namn),kull=flytt&&+flytt[2]<15&&/^(FP|F|P)1[69] /.test(ny);
+      rows.push({id:planId(),sasong:planS(),grupp:ny,person_id:r.p.id,namn:ledNamn(r.p),roll:LED_ROLLER.includes(r.roll)?r.roll:"Tränare",status:"ej",ant:kull?"Från "+g.namn:""})}
     try{for(let k=0;k<rows.length;k+=100){const {error}=await planT().insert(rows.slice(k,k+100));if(error)throw error}await planLoad();renderAll()}
     catch(e){st.disabled=false;s.textContent=e&&e.code==="42501"?"Du har inte behörighet att starta planeringen.":"Det gick inte att starta. Försök igen."}};
   if(!kan)return;
