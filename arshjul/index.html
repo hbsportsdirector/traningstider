@@ -390,6 +390,23 @@ details.td-sec>summary .n{font:500 13px var(--f-body);color:var(--muted);text-tr
 .led-egen .full,.led-egen .actions{grid-column:1/-1}
 .led-egen input,.led-egen textarea{background:var(--surface)}
 @media (max-width:560px){.led-row{grid-template-columns:minmax(0,1fr) auto}.led-utb{grid-column:1/-1;justify-content:flex-start}.led-egen{grid-template-columns:minmax(0,1fr)}}
+.pl-bar{height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin-bottom:10px}
+.pl-bar i{display:block;height:100%;background:var(--ok);border-radius:999px;transition:width .3s}
+.kpi b small{font:500 14px var(--f-body);color:var(--muted)}
+.pl-row{display:grid;grid-template-columns:132px minmax(0,1fr) auto auto auto auto;gap:6px 8px;align-items:center;padding:6px 8px;border-radius:8px;margin-bottom:3px;border-left:4px solid var(--line)}
+.pl-row select{width:auto;padding:4px 6px;font-size:13px;max-width:150px}
+.pl-st{border:0;border-radius:999px;padding:7px 10px;font:600 12px var(--f-body);text-align:center;background:var(--line);color:var(--muted);white-space:nowrap}
+button.pl-st{cursor:pointer}
+.pl-row.st-fragad{background:#FBF3D6;border-left-color:#D9A400}.pl-row.st-fragad .pl-st{background:#F2D675;color:#5C4500}
+.pl-row.st-klar{background:var(--ok-t);border-left-color:var(--ok)}.pl-row.st-klar .pl-st{background:var(--ok);color:#fff}
+.pl-row.st-slutar{background:var(--annan-t);border-left-color:var(--danger)}.pl-row.st-slutar .pl-st{background:var(--danger);color:#fff}.pl-row.st-slutar b{text-decoration:line-through;text-decoration-thickness:1px}
+.pl-row.vak{border-left-style:dashed}.pl-vak{color:var(--danger)}
+.pl-grp.allklar>h3{color:var(--ok)}
+.pl-fyll,.pl-add{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px}
+.pl-fyll input,.pl-add input{flex:1 1 200px;min-width:0;max-width:360px;padding:5px 9px;font-size:14px}
+:root[data-theme="dark"] .pl-row.st-fragad{background:#3A3312}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .pl-row.st-fragad{background:#3A3312}}
+@media (max-width:720px){.pl-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pl-row>div{grid-column:1/-1}.pl-row .pl-st{justify-self:start}}
 /* Linjevy: säsongen som en linje (hela året i en blick) och en tidslinje att bläddra i, med en bana per funktion */
 .vybar{display:flex;justify-content:center;margin-bottom:10px}
 .vy{display:inline-flex;border:1px solid var(--line);border-radius:999px;background:var(--surface);padding:3px;gap:2px}
@@ -631,7 +648,8 @@ details.td-sec>summary .n{font:500 13px var(--f-body);color:var(--muted);text-tr
 
   function startRealtime(){
     sb.channel("arshjul-docs").on("postgres_changes",{event:"*",schema:"public",table:"arshjul_docs"},p=>{const c=(p.new&&p.new.coll)||(p.old&&p.old.coll);if(c)schedule(c)})
-      .on("postgres_changes",{event:"*",schema:"public",table:"arshjul_ledare"},()=>{window.__ledCh&&window.__ledCh()}).subscribe();
+      .on("postgres_changes",{event:"*",schema:"public",table:"arshjul_ledare"},()=>{window.__ledCh&&window.__ledCh()})
+      .on("postgres_changes",{event:"*",schema:"public",table:"arshjul_ledarplan"},()=>{window.__planCh&&window.__planCh()}).subscribe();
     /* säkerhetsnät om realtid tappar: hämta om allt när fliken blir synlig och varannan minut */
     const all=()=>Object.keys(L).forEach(schedule);
     document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")all()});
@@ -1838,8 +1856,9 @@ function ledRad(r,g,kan){const p=r.p,key=p.id+"|"+g,open=ledOpen===key,utb=ledUt
 function renderLedare(p){
   if(dbMissing){p.innerHTML=`<div class="notice">Ledarna visas när du är inloggad.</div>`;return}
   if(!ledLoaded){p.innerHTML=`<p class="empty">Hämtar ledarna…</p>`;return}
+  if(ledVy==="plan"){renderPlan(p);return}
   const kan=ledKan();
-  let h="";
+  let h=`<div class="td-top"><div class="vy" role="group" aria-label="Visa"><button type="button" data-lvy="nu" aria-pressed="true">Ledare nu</button><button type="button" data-lvy="plan" aria-pressed="false">Planera ${planTxt()}</button></div></div>`;
   if(ledImp){const i=ledImp,lista=(a,f)=>a.slice(0,12).map(f).map(esc).join(", ")+(a.length>12?` och ${a.length-12} till`:"");
     h+=`<div class="notice" style="display:block"><b>Läs in ${esc(i.fil)}?</b><p style="margin:6px 0">${i.rows.length} ledare i filen. Inget sparas förrän du godkänner.</p>
       <ul style="margin:0 0 8px;padding-left:18px"><li><b>${i.nya.length}</b> nya${i.nya.length?": "+lista(i.nya,ledNamn):""}</li><li><b>${i.andrade.length}</b> med ändrade uppgifter${i.andrade.length?": "+lista(i.andrade,ledNamn):""}</li><li><b>${i.borta.length}</b> finns inte längre i filen${i.borta.length?": "+lista(i.borta,ledNamn):""}. De markeras men tas inte bort.</li></ul>
@@ -1865,6 +1884,7 @@ function renderLedare(p){
   p.innerHTML=h;
   const q=p.querySelector("#ledQ");q.oninput=()=>{ledQ=q.value;renderLedare(p)};if(hadQ){q.focus();q.setSelectionRange(q.value.length,q.value.length)}
   p.querySelector("#ledF").onchange=e=>{ledF=e.target.value;renderAll()};
+  p.querySelectorAll("[data-lvy]").forEach(b=>b.onclick=()=>{ledVy=b.dataset.lvy;renderAll()});
   p.querySelectorAll("[data-led]").forEach(b=>b.onclick=()=>{ledOpen=ledOpen===b.dataset.led?null:b.dataset.led;renderAll()});
   const sp=p.querySelector("#le-spara");
   if(sp)sp.onclick=async()=>{const st=p.querySelector("#le-st2"),x=led.find(y=>y.id===sp.dataset.id);if(!x)return;sp.disabled=true;st.textContent="Sparar…";
@@ -1899,6 +1919,81 @@ async function ledLasFil(f){ledMsg="Läser filen…";renderAll();
     ledImp={fil:f.name,rows:ut,nya:ut.filter(x=>!nu.has(x.id)),andrade:ut.filter(x=>nu.has(x.id)&&(sig(nu.get(x.id))!==sig(x)||nu.get(x.id).saknas)),borta:led.filter(x=>!ids.has(x.id)&&!x.saknas)};ledMsg=""}
   catch(e){ledMsg=e&&e.message==="lib"?"Det gick inte att ladda filläsaren. Kontrollera uppkopplingen och försök igen.":"Det gick inte att läsa filen. Är det exporten från svenskalag (.xlsx)?"}
   renderAll()}
+/* ---------- ledarplanering: tillsättning inför nästa säsong. Ett eget utkast som inte rör årets uppsättning. ---------- */
+let plan=[], planLoaded=false, ledVy="nu", planAnt=null, planNamnEd=null, planBara=false;
+const planS=()=>String(seasonStart+1), planTxt=()=>`${seasonStart+1}/${String(seasonStart+2).slice(2)}`;
+const PLAN_ST={ej:"Inte tillfrågad",fragad:"Tillfrågad",klar:"Klar",slutar:"Slutar"}, PLAN_ORD=["ej","fragad","klar","slutar"];
+const planId=()=>{const a="abcdefghijklmnopqrstuvwxyz0123456789";let s="";for(const x of crypto.getRandomValues(new Uint8Array(16)))s+=a[x%36];return s};
+const planT=()=>window.__sb.from("arshjul_ledarplan");
+// Lag med födelseår i namnet blir ett år äldre: P13 (2013) blir P14 (2013)
+const planBump=g=>/\(\d{4}/.test(g)?g.replace(/^(FP|F|P)(\d+)(?:\/(\d+))?/,(_,a,b,c)=>a+(+b+1)+(c?"/"+(+c+1):"")):g;
+async function planLoad(){try{const {data,error}=await planT().select("*").eq("sasong",planS());if(error)throw error;plan=data||[]}catch(e){}
+  planLoaded=true;if(view==="ledare"&&ledVy==="plan"&&!isTyping())renderAll()}
+async function planSet(id,patch){const x=plan.find(y=>y.id===id);if(!x)return;const old={...x};Object.assign(x,patch);renderAll();
+  const {error}=await planT().update(patch).eq("id",id);if(error){Object.assign(x,old);toast("Det gick inte att spara. Försök igen.");renderAll()}}
+function planHitta(namn){const n=namn.trim().toLowerCase();return led.find(p=>ledNamn(p).toLowerCase()===n)||null}
+function renderPlan(p){
+  const kan=ledKan();
+  let h=`<div class="td-top"><div class="vy" role="group" aria-label="Visa"><button type="button" data-lvy="nu" aria-pressed="false">Ledare nu</button><button type="button" data-lvy="plan" aria-pressed="true">Planera ${planTxt()}</button></div><span class="hint">Ett utkast för nästa säsong. Årets ledarlista påverkas inte.</span></div>`;
+  if(!planLoaded){p.innerHTML=h+`<p class="empty">Hämtar planeringen…</p>`;bindPlan(p,kan);return}
+  if(!plan.length){
+    h+=`<p class="empty">Planeringen för ${planTxt()} är inte påbörjad.</p>`+(kan?(led.length?`<div class="notice" style="display:block"><p style="margin:0 0 8px">Börja med en kopia av årets lag och ledare. Lag med födelseår i namnet flyttas upp ett år, så att P13 (2013) blir P14 (2013). Alla börjar som <b>Inte tillfrågad</b>, och sedan ändrar ni allt fritt.</p><button class="btn primary" type="button" id="planStart">Börja planera ${planTxt()}</button> <span class="status" id="planSt" role="status"></span></div>`:`<div class="notice">Läs in ledarna under Ledare nu först.</div>`):`<p class="hint">Sportchef eller klubbchef startar planeringen.</p>`);
+    p.innerHTML=h;bindPlan(p,kan);return}
+  const g={};for(const r of plan)(g[r.grupp]=g[r.grupp]||[]).push(r);
+  const grupper=Object.keys(g).sort((a,b)=>ledOrd(a)-ledOrd(b)||a.localeCompare(b,"sv"));
+  const plats=plan.filter(r=>r.status!=="slutar"),klara=plats.filter(r=>r.status==="klar"&&r.namn),frag=plats.filter(r=>r.status==="fragad").length,vak=plats.filter(r=>!r.namn).length,pct=plats.length?Math.round(klara.length/plats.length*100):0;
+  h+=`<div class="pl-bar" role="img" aria-label="${klara.length} av ${plats.length} platser klara"><i style="width:${pct}%"></i></div>
+  <div class="kpis"><div class="kpi ok"><b>${klara.length} <small>av ${plats.length}</small></b><span>platser klara</span></div><div class="kpi pag"><b>${frag}</b><span>tillfrågade, väntar svar</span></div><div class="kpi"><b>${plats.length-klara.length-frag-vak}</b><span>inte tillfrågade</span></div><div class="kpi late"><b>${vak}</b><span>vakanta platser</span></div></div>
+  <div class="toolbar"><label class="toggle"><input type="checkbox" id="planBara" ${planBara?"checked":""} style="width:auto"> Visa bara det som inte är klart</label><span class="hint">${kan?"Klicka på statusen för att byta: Inte tillfrågad → Tillfrågad → Klar → Slutar.":"Du kan se planeringen men inte ändra den."}</span></div>`;
+  const allaGr=grupper.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");
+  for(const gr of grupper){const rs=g[gr].slice().sort((a,b)=>LED_ROLLER.indexOf(a.roll)-LED_ROLLER.indexOf(b.roll)||(!a.namn)-(!b.namn)||a.namn.localeCompare(b.namn,"sv"));
+    const pl=rs.filter(r=>r.status!=="slutar"),kl=pl.filter(r=>r.status==="klar"&&r.namn).length,visa=rs.filter(r=>!planBara||!(r.status==="klar"&&r.namn));
+    if(planBara&&!visa.length)continue;
+    h+=`<div class="month pl-grp${pl.length&&kl===pl.length?" allklar":""}"><h3>${planNamnEd===gr&&kan?`<input id="planGrNamn" value="${esc(gr)}" maxlength="60" style="max-width:320px;font:inherit;text-transform:none"><button class="btn small primary" type="button" id="planGrOk">Spara</button><button class="btn small" type="button" id="planGrNej">Avbryt</button>`:`${esc(gr)}<span class="n tnum">${kl} av ${pl.length} klara</span>${kan?`<button class="btn small" type="button" data-pgn="${esc(gr)}" style="margin-left:auto;font:500 12px var(--f-body);text-transform:none;letter-spacing:0">Byt namn</button>`:""}`}</h3>`;
+    h+=visa.map(r=>{const per=r.person_id&&led.find(x=>x.id===r.person_id),utb=per?ledUtb(per):[];
+      return `<div class="pl-row st-${r.status}${r.namn?"":" vak"}">${kan?`<button type="button" class="pl-st" data-pst="${esc(r.id)}" title="Klicka för att byta status">${PLAN_ST[r.status]}</button>`:`<span class="pl-st">${PLAN_ST[r.status]}</span>`}
+        <div style="min-width:0">${r.namn?`<b>${esc(r.namn)}</b>${per?"":` <span class="td-tag" title="Finns inte i ledarlistan från svenskalag">Ny</span>`}${utb.length?` <span class="hint">${esc(utb.join(", "))}</span>`:""}`:(kan?`<form class="pl-fyll" data-pfyll="${esc(r.id)}"><input list="ledNamnList" placeholder="Vakant plats – vem?" maxlength="80" aria-label="Namn till vakant plats i ${esc(gr)}"><button class="btn small" type="submit">OK</button></form>`:`<b class="pl-vak">Vakant plats</b>`)}
+          ${planAnt===r.id&&kan?`<form class="pl-fyll" data-pant="${esc(r.id)}"><input value="${esc(r.ant)}" maxlength="300" placeholder="Anteckning, t.ex. återkommer efter påsk" aria-label="Anteckning"><button class="btn small primary" type="submit">Spara</button></form>`:(r.ant?`<div class="hint">${esc(r.ant)}</div>`:"")}</div>
+        ${kan?`<select data-proll="${esc(r.id)}" aria-label="Roll">${LED_ROLLER.map(x=>`<option ${x===r.roll?"selected":""}>${x}</option>`).join("")}</select>
+        <select data-pflytt="${esc(r.id)}" aria-label="Flytta till annan grupp"><option value="">Flytta till…</option>${allaGr}</select>
+        <button class="btn small" type="button" data-pantb="${esc(r.id)}">${r.ant?"Ändra anteckning":"Anteckning"}</button><button class="btn small" type="button" data-pdel="${esc(r.id)}" aria-label="Ta bort ${esc(r.namn||"vakant plats")} från ${esc(gr)}">Ta bort</button>`:`<span class="td-tag">${esc(r.roll)}</span>`}</div>`}).join("");
+    if(kan)h+=`<form class="pl-add" data-padd="${esc(gr)}"><input list="ledNamnList" placeholder="Lägg till ledare eller ett nytt namn" maxlength="80" aria-label="Lägg till ledare i ${esc(gr)}"><button class="btn small" type="submit">Lägg till</button><button class="btn small" type="button" data-pvak="${esc(gr)}">Vakant plats</button></form>`;
+    h+=`</div>`}
+  if(kan)h+=`<form class="pl-add" id="planNyGr" style="margin-top:14px"><input placeholder="Ny grupp, t.ex. F8 (2020) Skarpäng" maxlength="60" aria-label="Ny grupp"><button class="btn small" type="submit">Skapa grupp</button></form>
+    <datalist id="ledNamnList">${[...new Set(led.map(ledNamn))].sort((a,b)=>a.localeCompare(b,"sv")).map(n=>`<option value="${esc(n)}"></option>`).join("")}</datalist>`;
+  h+=`<div class="lk-foot"><p class="hint">När tillsättningen är klar uppdaterar ni grupper och ledare i svenskalag. Nästa export därifrån blir då den nya ledarlistan här.</p></div>`;
+  p.innerHTML=h;bindPlan(p,kan);
+}
+function bindPlan(p,kan){
+  p.querySelectorAll("[data-lvy]").forEach(b=>b.onclick=()=>{ledVy=b.dataset.lvy;renderAll()});
+  const st=p.querySelector("#planStart");
+  if(st)st.onclick=async()=>{const s=p.querySelector("#planSt");st.disabled=true;s.textContent="Kopierar årets uppsättning…";
+    const rows=[];for(const g of ledGrupper().filter(x=>x.lag))for(const r of g.rader)if(!r.p.saknas)rows.push({id:planId(),sasong:planS(),grupp:planBump(g.namn),person_id:r.p.id,namn:ledNamn(r.p),roll:r.roll,status:"ej",ant:""});
+    try{for(let k=0;k<rows.length;k+=100){const {error}=await planT().insert(rows.slice(k,k+100));if(error)throw error}await planLoad();renderAll()}
+    catch(e){st.disabled=false;s.textContent=e&&e.code==="42501"?"Du har inte behörighet att starta planeringen.":"Det gick inte att starta. Försök igen."}};
+  if(!kan)return;
+  const pb=p.querySelector("#planBara");if(pb)pb.onchange=e=>{planBara=e.target.checked;renderAll()};
+  p.querySelectorAll("[data-pst]").forEach(b=>b.onclick=()=>{const x=plan.find(y=>y.id===b.dataset.pst);if(x)planSet(x.id,{status:PLAN_ORD[(PLAN_ORD.indexOf(x.status)+1)%4]})});
+  p.querySelectorAll("[data-proll]").forEach(s=>s.onchange=()=>planSet(s.dataset.proll,{roll:s.value}));
+  p.querySelectorAll("[data-pflytt]").forEach(s=>s.onchange=()=>{if(s.value)planSet(s.dataset.pflytt,{grupp:s.value})});
+  p.querySelectorAll("[data-pantb]").forEach(b=>b.onclick=()=>{planAnt=planAnt===b.dataset.pantb?null:b.dataset.pantb;renderAll();const i=p.querySelector("[data-pant] input");if(i)i.focus()});
+  p.querySelectorAll("[data-pant]").forEach(f=>f.onsubmit=e=>{e.preventDefault();const id=f.dataset.pant;planAnt=null;planSet(id,{ant:f.querySelector("input").value.trim()})});
+  p.querySelectorAll("[data-pfyll]").forEach(f=>f.onsubmit=e=>{e.preventDefault();const n=f.querySelector("input").value.trim();if(!n)return;const per=planHitta(n);planSet(f.dataset.pfyll,{namn:per?ledNamn(per):n,person_id:per?per.id:null})});
+  p.querySelectorAll("[data-pdel]").forEach(b=>b.onclick=async()=>{const x=plan.find(y=>y.id===b.dataset.pdel);if(!x)return;plan=plan.filter(y=>y.id!==x.id);renderAll();
+    const {error}=await planT().delete().eq("id",x.id);if(error){plan.push(x);toast("Det gick inte att ta bort.");renderAll();return}
+    toast(`Borttagen: ${x.namn||"vakant plats"} från ${x.grupp}`,async()=>{const {skapad,...k}=x;await planT().insert(k);await planLoad();renderAll()})});
+  const add=async(grupp,namn,roll)=>{const per=namn?planHitta(namn):null,row={id:planId(),sasong:planS(),grupp,person_id:per?per.id:null,namn:per?ledNamn(per):namn,roll:roll||"Tränare",status:"ej",ant:""};
+    plan.push(row);renderAll();const {error}=await planT().insert(row);if(error){plan=plan.filter(y=>y.id!==row.id);toast("Det gick inte att lägga till.");renderAll()}};
+  p.querySelectorAll("[data-padd]").forEach(f=>f.onsubmit=e=>{e.preventDefault();const n=f.querySelector("input").value.trim();if(n)add(f.dataset.padd,n)});
+  p.querySelectorAll("[data-pvak]").forEach(b=>b.onclick=()=>add(b.dataset.pvak,"","Tränare"));
+  const ny=p.querySelector("#planNyGr");if(ny)ny.onsubmit=e=>{e.preventDefault();const n=ny.querySelector("input").value.trim().replace(/\s+/g," ");if(!n)return;if(plan.some(r=>r.grupp===n)){toast("Gruppen finns redan.");return}add(n,"","Huvudtränare")};
+  p.querySelectorAll("[data-pgn]").forEach(b=>b.onclick=()=>{planNamnEd=b.dataset.pgn;renderAll();const i=p.querySelector("#planGrNamn");if(i){i.focus();i.select()}});
+  const gok=p.querySelector("#planGrOk");
+  if(gok){p.querySelector("#planGrNej").onclick=()=>{planNamnEd=null;renderAll()};
+    gok.onclick=async()=>{const gammal=planNamnEd,n=p.querySelector("#planGrNamn").value.trim().replace(/\s+/g," ");planNamnEd=null;if(!n||n===gammal){renderAll();return}
+      for(const r of plan)if(r.grupp===gammal)r.grupp=n;renderAll();
+      const {error}=await planT().update({grupp:n}).eq("sasong",planS()).eq("grupp",gammal);if(error){toast("Det gick inte att byta namn.");await planLoad();renderAll()}}}
+}
 /* ---------- att göra ---------- */
 // Egna privata uppgifter ligger i data/users/<id> (typ:"todo") och syns bara för personen själv.
 // Delade uppgifter ligger i todo/. Resten av listan räknas fram från årshjulet, avbokningarna och lokalerna.
@@ -2221,7 +2316,7 @@ renderAll();
     if(snap.exists){const r=(snap.data()||{}).roll||"";if(r!==meRole)applyRole(r)}
     else if(meRole){db.doc("data/users/"+uid+"/profil").set({roll:meRole}).catch(()=>{})}}catch(e){}}
   roleChecked=true;renderMe();
-  ledRoll=(window.__me&&window.__me.roll)||"";window.__ledCh=()=>{clearTimeout(window.__ledT);window.__ledT=setTimeout(ledLoad,400)};ledLoad();
+  ledRoll=(window.__me&&window.__me.roll)||"";window.__ledCh=()=>{clearTimeout(window.__ledT);window.__ledT=setTimeout(ledLoad,400)};ledLoad();window.__planCh=()=>{clearTimeout(window.__planT);window.__planT=setTimeout(()=>{if(!isTyping())planLoad()},500)};planLoad();
   db.collection("aktiviteter").onSnapshot(snap=>{
     items=snap.docs.map(x=>({id:x.id,...x.data()}));loaded=true;
     resolveNames();
