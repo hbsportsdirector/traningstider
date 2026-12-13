@@ -359,6 +359,7 @@ code.k{font-size:13px;background:var(--bg);border:1px solid var(--line);border-r
 .qa-rep{border:0;border-radius:999px;background:var(--komm-t);color:var(--komm);font:600 13px var(--f-body);padding:7px 12px;cursor:pointer}
 .qa-tip{flex:1 1 220px;align-self:center}
 .td-snz{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;background:var(--bg);border-radius:6px;padding:8px 10px}
+body.las #pane .td-top .vy{display:none}
 .td-top{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:12px}
 details.td-sec>summary{cursor:pointer;font-family:var(--f-display);font-weight:600;font-size:21px;letter-spacing:.03em;text-transform:uppercase}
 details.td-sec>summary .n{font:500 13px var(--f-body);color:var(--muted);text-transform:none;letter-spacing:0;margin-left:8px}
@@ -2150,7 +2151,7 @@ const tdDay=iso=>{try{return new Date(iso+"T12:00:00").toLocaleDateString("sv-SE
 function renderTodo(p){
   if(dbMissing){p.innerHTML=`<div class="notice">Att göra-listan visas när Årshjulet öppnas.</div>`;return}
   const w=canWrite!==false&&db,t=todayISO(),wk=addDays(t,7);
-  const alla=todoVy==="allas",a=todoAuto(alla),own=todoOwn(alla),open=own.filter(x=>!x.klar);
+  const alla=todoVy==="allas"||ledRoll==="styrelse",a=todoAuto(alla),own=todoOwn(alla),open=own.filter(x=>!x.klar);
   const done=own.filter(x=>x.klar&&(x.klarDatum||"").slice(0,10)>=addDays(t,-14)).sort((x,y)=>(y.klarDatum||"").localeCompare(x.klarDatum||""));
   const g={late:[],idag:[],vecka:[],senare:[],utan:[]};
   for(const x of open){if(!x.datum)g.utan.push(x);else if(x.datum<t)g.late.push(x);else if(x.datum===t)g.idag.push(x);else if(x.datum<=wk)g.vecka.push(x);else g.senare.push(x)}
@@ -2384,7 +2385,7 @@ renderAll();
     else if(meRole){db.doc("data/users/"+uid+"/profil").set({roll:meRole}).catch(()=>{})}}catch(e){}}
   roleChecked=true;renderMe();
   ledRoll=(window.__me&&window.__me.roll)||"";
-  if(ledRoll==="styrelse"){canWrite=false;document.getElementById("btnLedare").hidden=true;if(view==="ledare")setView("todo");if(meRole!=="alla")applyRole("alla");renderMe()}window.__ledCh=()=>{clearTimeout(window.__ledT);window.__ledT=setTimeout(ledLoad,400)};ledLoad();window.__planCh=()=>{clearTimeout(window.__planT);window.__planT=setTimeout(()=>{if(!isTyping())planLoad()},500)};planLoad();
+  if(ledRoll==="styrelse"){canWrite=false;document.body.classList.add("las");document.getElementById("btnLedare").hidden=true;if(view==="ledare"||view==="todo")setView("ar");if(meRole!=="alla")applyRole("alla");renderMe()}window.__ledCh=()=>{clearTimeout(window.__ledT);window.__ledT=setTimeout(ledLoad,400)};ledLoad();window.__planCh=()=>{clearTimeout(window.__planT);window.__planT=setTimeout(()=>{if(!isTyping())planLoad()},500)};planLoad();
   db.collection("aktiviteter").onSnapshot(snap=>{
     items=snap.docs.map(x=>({id:x.id,...x.data()}));loaded=true;
     resolveNames();
