@@ -359,7 +359,7 @@ code.k{font-size:13px;background:var(--bg);border:1px solid var(--line);border-r
 .qa-rep{border:0;border-radius:999px;background:var(--komm-t);color:var(--komm);font:600 13px var(--f-body);padding:7px 12px;cursor:pointer}
 .qa-tip{flex:1 1 220px;align-self:center}
 .td-snz{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;background:var(--bg);border-radius:6px;padding:8px 10px}
-body.las #pane .td-top .vy{display:none}
+body.las #pane .td-top .vy.tvy{display:none}
 .td-top{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:12px}
 details.td-sec>summary{cursor:pointer;font-family:var(--f-display);font-weight:600;font-size:21px;letter-spacing:.03em;text-transform:uppercase}
 details.td-sec>summary .n{font:500 13px var(--f-body);color:var(--muted);text-transform:none;letter-spacing:0;margin-left:8px}
@@ -1902,7 +1902,7 @@ function renderLedare(p){
   const dolda=[];for(const x of led){const e=x.egen||{};if(e.dold)dolda.push({x,g:""});else for(const gg of (e.dolda||[]))if((x.grupper||[]).some(y=>y.grupp===gg))dolda.push({x,g:gg})}
   if(dolda.length)h+=`<details class="td-done"><summary>Borttagna här <span class="status tnum">${dolda.length} st</span> <span class="hint">finns kvar i svenskalag</span></summary>${dolda.sort((a,b)=>ledNamn(a.x).localeCompare(ledNamn(b.x),"sv")).map(d=>`<div class="led-row"><span class="led-namn" style="cursor:default">${esc(ledNamn(d.x))}</span><span class="td-tag">${d.g?esc("Borttagen från "+d.g):"Borttagen från hela listan"}</span><span class="led-utb">${kan?`<button class="btn small" type="button" data-ldater="${esc(d.x.id+"|"+d.g)}">Lägg tillbaka</button>`:""}</span></div>`).join("")}</details>`;
   if(kan)h+=`<datalist id="ledUtbList">${LED_UTB.map(x=>`<option value="${x}"></option>`).join("")}</datalist><datalist id="ledFnList">${LED_ROLLER.map(x=>`<option value="${x}"></option>`).join("")}</datalist><datalist id="ledGrList">${grupper.map(x=>`<option value="${esc(x.namn)}"></option>`).join("")}</datalist>`;
-  h+=`<div class="lk-foot"><p class="hint">Namn, kontaktuppgifter, grupper och utbildningsnivå kommer från svenskalag och uppdateras när en ny export läses in. ${kan?"Kansliet kan se listan men inte ändra den.":"Bara sportchef och klubbchef kan ändra och läsa in."} Listan innehåller personuppgifter och är bara till för er som är inloggade.</p></div>`;
+  h+=`<div class="lk-foot"><p class="hint">Namn, kontaktuppgifter, grupper och utbildningsnivå kommer från svenskalag och uppdateras när en ny export läses in. ${kan?"Kansliet och styrelsen kan se listan men inte ändra den.":"Bara sportchef och klubbchef kan ändra och läsa in."} Listan innehåller personuppgifter och är bara till för er som är inloggade.</p></div>`;
   const hadQ=document.activeElement&&document.activeElement.id==="ledQ";
   p.innerHTML=h;
   const q=p.querySelector("#ledQ");q.oninput=()=>{ledQ=q.value;renderLedare(p)};if(hadQ){q.focus();q.setSelectionRange(q.value.length,q.value.length)}
@@ -2177,7 +2177,7 @@ function renderTodo(p){
       <div class="td-btns"><button class="btn small" type="button" data-topen="${l.k}">Öppna ${l.namn}</button></div></div>`;
   const sec=(titel,rows,cls,note)=>rows.length?`<div class="td-sec ${cls||""}"><h3>${titel}<span class="n tnum">${rows.length} st</span></h3>${note?`<p class="hint">${note}</p>`:""}${rows.join("")}</div>`:"";
   const nLate=g.late.length+a.late.length,nVecka=a.larm.length+a.vecka.length+a.komm.length+g.vecka.length;
-  let h=`<div class="td-top"><div class="vy" role="group" aria-label="Visa"><button type="button" data-tvy="mina" aria-pressed="${!alla}">Mina</button><button type="button" data-tvy="allas" aria-pressed="${alla}">Allas</button></div><span class="hint">${alla?"Delade uppgifter och hela årshjulet.":"Dina egna, de som delats med dig och din funktions del av årshjulet."}</span></div><div class="kpis"><div class="kpi late"><b>${nLate}</b><span>försenat</span></div><div class="kpi"><b>${g.idag.length}</b><span>idag</span></div><div class="kpi pag"><b>${nVecka}</b><span>den här veckan</span></div><div class="kpi"><b>${a.manad.length}</b><span>kvar i ${MONTHS[nowIdx].toLowerCase()}</span></div></div>`;
+  let h=`<div class="td-top"><div class="vy tvy" role="group" aria-label="Visa"><button type="button" data-tvy="mina" aria-pressed="${!alla}">Mina</button><button type="button" data-tvy="allas" aria-pressed="${alla}">Allas</button></div><span class="hint">${alla?"Delade uppgifter och hela årshjulet.":"Dina egna, de som delats med dig och din funktions del av årshjulet."}</span></div><div class="kpis"><div class="kpi late"><b>${nLate}</b><span>försenat</span></div><div class="kpi"><b>${g.idag.length}</b><span>idag</span></div><div class="kpi pag"><b>${nVecka}</b><span>den här veckan</span></div><div class="kpi"><b>${a.manad.length}</b><span>kvar i ${MONTHS[nowIdx].toLowerCase()}</span></div></div>`;
   if(!uid)h+=`<div class="notice">Logga in för att lägga in egna uppgifter.</div>`;
   if(!FUNCS[meRole]&&!alla)h+=`<div class="notice">Välj din funktion under "Jag jobbar som" uppe till höger, så fylls listan med dina uppgifter från årshjulet.</div>`;
   if(!loaded||!todoLoaded)h+=`<p class="empty">Hämtar…</p>`;
@@ -2385,7 +2385,7 @@ renderAll();
     else if(meRole){db.doc("data/users/"+uid+"/profil").set({roll:meRole}).catch(()=>{})}}catch(e){}}
   roleChecked=true;renderMe();
   ledRoll=(window.__me&&window.__me.roll)||"";
-  if(ledRoll==="styrelse"){canWrite=false;document.body.classList.add("las");document.getElementById("btnLedare").hidden=true;if(view==="ledare"||view==="todo")setView("ar");if(meRole!=="alla")applyRole("alla");renderMe()}window.__ledCh=()=>{clearTimeout(window.__ledT);window.__ledT=setTimeout(ledLoad,400)};ledLoad();window.__planCh=()=>{clearTimeout(window.__planT);window.__planT=setTimeout(()=>{if(!isTyping())planLoad()},500)};planLoad();
+  if(ledRoll==="styrelse"){canWrite=false;document.body.classList.add("las");if(view==="todo")setView("ar");if(meRole!=="alla")applyRole("alla");renderMe()}window.__ledCh=()=>{clearTimeout(window.__ledT);window.__ledT=setTimeout(ledLoad,400)};ledLoad();window.__planCh=()=>{clearTimeout(window.__planT);window.__planT=setTimeout(()=>{if(!isTyping())planLoad()},500)};planLoad();
   db.collection("aktiviteter").onSnapshot(snap=>{
     items=snap.docs.map(x=>({id:x.id,...x.data()}));loaded=true;
     resolveNames();
