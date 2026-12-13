@@ -644,7 +644,7 @@ button.pl-st{cursor:pointer}
     }}
   };
   let me=null;
-  const user={can:async()=>true,id:async()=>me.uid,canEdit:async()=>!!me.admin,
+  const user={can:async()=>me.roll!=="styrelse",id:async()=>me.uid,canEdit:async()=>!!me.admin,
     profiles:async ids=>{const {data}=await sb.rpc("arshjul_profiles",{p_ids:ids});return data||{}},
     members:async()=>{const {data}=await sb.rpc("arshjul_medlemslista");return data||[]}};
   const downloads={save:async({filename,data})=>{const blob=data instanceof Blob?data:new Blob([data],{type:"application/pdf"});
@@ -2189,7 +2189,7 @@ function renderTodo(p){
   h+=body||(loaded&&todoLoaded?`<p class="empty">Inget väntar på dig just nu.</p>`:"");
   if(done.length)h+=`<details class="td-done"><summary>Klart de senaste två veckorna <span class="status tnum">${done.length} st</span></summary>${done.map(ownRow).join("")}</details>`;
   h+=`<p class="hint" style="margin-top:14px">Privata uppgifter ser bara du. Uppgifter från årshjulet bockas av här och blir då klara även i årshjulet och i rapporten till styrelsen.</p>
-  <div class="td-snz" id="tgBox" style="margin-top:10px"><span class="hint" style="flex:1 1 240px">Lägg in uppgifter från telefonen: skriv till Årshjulet i Telegram, i en chatt som bara du ser.</span><button class="btn small" type="button" id="tgBtn">Koppla Telegram</button></div>`;
+  ${w?"":"<!--"}<div class="td-snz" id="tgBox" style="margin-top:10px"><span class="hint" style="flex:1 1 240px">Lägg in uppgifter från telefonen: skriv till Årshjulet i Telegram, i en chatt som bara du ser.</span><button class="btn small" type="button" id="tgBtn">Koppla Telegram</button></div>${w?"":"-->"}`;
   const wasOpen=p.querySelector(".td-done")?.open;
   p.innerHTML=h;
   if(wasOpen||(todoLog&&done.some(x=>x.id===todoLog))){const dd=p.querySelector(".td-done");if(dd)dd.open=true}
@@ -2341,6 +2341,7 @@ const ROLE_OPTS=[...Object.entries(FUNCS).map(([k,f])=>[k,f.name]),["alla","Visa
 const roleName=r=>FUNCS[r]?FUNCS[r].name:"Alla funktioner";
 function renderMe(){
   const box=document.getElementById("meBox"),ban=document.getElementById("roleBanner");
+  if(ledRoll==="styrelse"){box.innerHTML=`<span class="me-lbl">Styrelsen</span><span class="me-locked">Läsbehörighet</span>`;ban.hidden=true;return}
   if(meRole&&!rolePicking){
     box.innerHTML=`<span class="me-lbl">Jag jobbar som</span><span class="me-locked" title="Ditt val sparas på din inloggning">${FUNCS[meRole]?`<span class="dot" style="background:${FUNCS[meRole].c}"></span>`:""}${esc(roleName(meRole))}</span><button class="btn small" type="button" id="meChange">Byt</button>`;
     box.querySelector("#meChange").onclick=()=>{rolePicking=true;renderMe()};
@@ -2382,7 +2383,8 @@ renderAll();
     if(snap.exists){const r=(snap.data()||{}).roll||"";if(r!==meRole)applyRole(r)}
     else if(meRole){db.doc("data/users/"+uid+"/profil").set({roll:meRole}).catch(()=>{})}}catch(e){}}
   roleChecked=true;renderMe();
-  ledRoll=(window.__me&&window.__me.roll)||"";window.__ledCh=()=>{clearTimeout(window.__ledT);window.__ledT=setTimeout(ledLoad,400)};ledLoad();window.__planCh=()=>{clearTimeout(window.__planT);window.__planT=setTimeout(()=>{if(!isTyping())planLoad()},500)};planLoad();
+  ledRoll=(window.__me&&window.__me.roll)||"";
+  if(ledRoll==="styrelse"){canWrite=false;document.getElementById("btnLedare").hidden=true;if(view==="ledare")setView("todo");if(meRole!=="alla")applyRole("alla");renderMe()}window.__ledCh=()=>{clearTimeout(window.__ledT);window.__ledT=setTimeout(ledLoad,400)};ledLoad();window.__planCh=()=>{clearTimeout(window.__planT);window.__planT=setTimeout(()=>{if(!isTyping())planLoad()},500)};planLoad();
   db.collection("aktiviteter").onSnapshot(snap=>{
     items=snap.docs.map(x=>({id:x.id,...x.data()}));loaded=true;
     resolveNames();
