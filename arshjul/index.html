@@ -849,7 +849,7 @@ let lnScroll=null, lnGrow=false;
 function setVy(v){arVy=v;try{localStorage.setItem("arVy",v)}catch(e){}lnGrow=v==="linje";renderAll()}
 document.getElementById("vyHjul").onclick=()=>setVy("hjul");
 document.getElementById("vyLinje").onclick=()=>setVy("linje");
-const lnStatus=i=>i.klar?"klar":i.pagar?"pag":(i.datum?i.datum<todayISO():sIdx(i.manad)<nowIdx)?"late":"kom";
+const lnStatus=i=>i.klar?"klar":(i.pagar||i.lopande)?"pag":(i.datum?i.datum<todayISO():sIdx(i.manad)<nowIdx)?"late":"kom";
 function isoWeek(d){const x=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())),n=x.getUTCDay()||7;x.setUTCDate(x.getUTCDate()+4-n);return Math.ceil(((x-new Date(Date.UTC(x.getUTCFullYear(),0,1)))/864e5+1)/7)}
 function lnChip(i,k){
   const st=lnStatus(i),kom=i.komm&&i.komm!=="ingen",co=allF(i).filter(x=>x!==k&&FUNCS[x]);
@@ -1331,7 +1331,7 @@ function buildReport(m){
   const mon=MONTHS[m], yr=calYear(m);
   const inM=items.filter(i=>sIdx(i.manad)===m);
   const done=inM.filter(i=>i.klar), pag=inM.filter(i=>!i.klar&&i.pagar), ej=inM.filter(i=>!i.klar&&!i.pagar);
-  const late=items.filter(i=>sIdx(i.manad)<m&&!i.klar).sort((a,b)=>sIdx(a.manad)-sIdx(b.manad));
+  const late=items.filter(i=>sIdx(i.manad)<m&&!i.klar&&!i.lopande).sort((a,b)=>sIdx(a.manad)-sIdx(b.manad));
   const next=m<11?items.filter(i=>sIdx(i.manad)===m+1):[];
   const komm=items.filter(i=>!i.klar&&i.komm&&i.komm!=="ingen"&&(startIdx(i)===m||startIdx(i)===m+1)).sort((a,b)=>startIdx(a)-startIdx(b));
   const line=(i,extra)=>`${i.titel} (${teamName(i)}${extra?", "+extra:""})`;
@@ -2135,7 +2135,7 @@ function todoAuto(alla){
   const t0=todayISO(),w0=addDays(t0,7);
   const s0=`${seasonStart}-08-01`;
   for(const i of items){if(i.klar||!(alla||allF(i).includes(meRole)))continue;const m=sIdx(i.manad),st=startIdx(i);
-    if(i.datum?i.datum<t0:m<nowIdx)out.late.push(i);else if(i.datum&&i.datum<=w0)out.vecka.push(i);else if(m===nowIdx)out.manad.push(i);
+    if(i.lopande){if(m===nowIdx)out.manad.push(i)}else if(i.datum?i.datum<t0:m<nowIdx)out.late.push(i);else if(i.datum&&i.datum<=w0)out.vecka.push(i);else if(m===nowIdx)out.manad.push(i);
     if(i.komm&&i.komm!=="ingen"&&m>nowIdx&&st<m&&st<=nowIdx&&!((i.kommStart||"")>=s0))out.komm.push(i)}
   out.late.sort((a,b)=>sIdx(a.manad)-sIdx(b.manad));
   if(meRole!=="klubbchef"){try{const now=Date.now();
